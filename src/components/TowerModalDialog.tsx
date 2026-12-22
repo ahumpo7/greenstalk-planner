@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { Copy } from 'lucide-react';
 import { AppDialog } from './AppDialog';
 import { TOWER_COLORS, resolveTowerColor } from '../data/towerColors';
+import { TOWER_TEMPLATES } from '../data/templates';
 import { TOWER_MODELS } from '../utils/storage';
 import { Tower, TowerModel } from '../types';
 
@@ -16,7 +18,9 @@ interface TowerModalDialogProps {
     colorId: string;
     customColor?: string;
     tierCount: number;
+    templateId?: string;
   }) => void;
+  onDuplicate?: () => void;
   onDelete?: () => void;
 }
 
@@ -27,6 +31,7 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
   canDelete,
   onClose,
   onSubmit,
+  onDuplicate,
   onDelete,
 }) => {
   const [name, setName] = useState('');
@@ -34,6 +39,7 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
   const [tierCount, setTierCount] = useState(5);
   const [colorId, setColorId] = useState('evergreen');
   const [customColor, setCustomColor] = useState('#3B8282');
+  const [templateId, setTemplateId] = useState('blank');
 
   useEffect(() => {
     if (!open) return;
@@ -43,12 +49,14 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
       setTierCount(initialTower.tiers.length);
       setColorId(initialTower.colorId);
       setCustomColor(initialTower.customColor || '#3B8282');
+      setTemplateId('blank');
     } else {
       setName('');
       setModel('original-5');
       setTierCount(5);
       setColorId('terracotta');
       setCustomColor('#3B8282');
+      setTemplateId('blank');
     }
   }, [open, mode, initialTower]);
 
@@ -56,6 +64,18 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
     setModel(nextModel);
     if (nextModel !== 'custom') {
       setTierCount(TOWER_MODELS[nextModel].defaultTiers);
+    }
+  }
+
+  function handleTemplateChange(nextId: string) {
+    setTemplateId(nextId);
+    const tpl = TOWER_TEMPLATES.find((t) => t.id === nextId);
+    if (!tpl || tpl.id === 'blank') return;
+    setModel(tpl.model);
+    setTierCount(tpl.tierCount);
+    setColorId(tpl.colorId);
+    if (!name.trim()) {
+      setName(tpl.name);
     }
   }
 
@@ -69,6 +89,17 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
       onClose={onClose}
       footer={
         <>
+          {mode === 'edit' && onDuplicate && (
+            <button
+              type="button"
+              className="btn"
+              onClick={onDuplicate}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Copy size={14} />
+              <span>Duplicate</span>
+            </button>
+          )}
           {mode === 'edit' && canDelete && onDelete && (
             <button type="button" className="btn danger" onClick={onDelete}>
               Delete Tower
@@ -87,6 +118,7 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
                 colorId,
                 customColor: colorId === 'custom' ? customColor : undefined,
                 tierCount,
+                templateId: mode === 'create' ? templateId : undefined,
               })
             }
           >
@@ -95,6 +127,43 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
         </>
       }
     >
+      {mode === 'create' && (
+        <div className="field-group">
+          <span className="field-label">Starter Layout Template</span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '0.45rem' }}>
+            {TOWER_TEMPLATES.map((tpl) => {
+              const selected = templateId === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleTemplateChange(tpl.id)}
+                  aria-pressed={selected}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.5rem 0.6rem',
+                    borderRadius: 'var(--radius-sm)',
+                    border: selected ? '2px solid var(--accent)' : '1px solid var(--border)',
+                    background: selected ? 'var(--surface-alt)' : 'var(--surface)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.15rem',
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: '0.82rem' }}>
+                    {tpl.emoji} {tpl.name}
+                  </span>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                    {tpl.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="field-group">
         <label htmlFor="tower-name-input" className="field-label">
           Tower Name

@@ -1,8 +1,18 @@
-import { SeasonArchive, Tower, TowerModel, TowerTier } from '../types';
+import { GardenSettings, SeasonArchive, ThemePreference, Tower, TowerModel, TowerTier } from '../types';
 
 const STORAGE_KEY = 'greenstalk-planner-v1';
 const SEASONS_KEY = 'greenstalk-seasons-v1';
 const CHECKLIST_KEY = 'greenstalk-seed-checks-v1';
+const SETTINGS_KEY = 'greenstalk-settings-v1';
+const THEME_KEY = 'greenstalk-theme-v1';
+
+export const DEFAULT_GARDEN_SETTINGS: GardenSettings = {
+  careIntervals: {
+    waterDays: 2,
+    fertilizeDays: 14,
+    rotateDays: 7,
+  },
+};
 
 export const TOWER_MODELS: Record<
   TowerModel,
@@ -174,4 +184,64 @@ export function decodePlanFromHash(hash: string): Tower[] | null {
   } catch {
     return null;
   }
+}
+
+export function loadGardenSettings(): GardenSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_GARDEN_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<GardenSettings>;
+    return {
+      zone: parsed.zone || undefined,
+      lastSpringFrost: parsed.lastSpringFrost || undefined,
+      firstFallFrost: parsed.firstFallFrost || undefined,
+      careIntervals: {
+        waterDays: Math.max(1, Number(parsed.careIntervals?.waterDays) || DEFAULT_GARDEN_SETTINGS.careIntervals.waterDays),
+        fertilizeDays: Math.max(1, Number(parsed.careIntervals?.fertilizeDays) || DEFAULT_GARDEN_SETTINGS.careIntervals.fertilizeDays),
+        rotateDays: Math.max(1, Number(parsed.careIntervals?.rotateDays) || DEFAULT_GARDEN_SETTINGS.careIntervals.rotateDays),
+      },
+    };
+  } catch {
+    return DEFAULT_GARDEN_SETTINGS;
+  }
+}
+
+export function saveGardenSettings(settings: GardenSettings): boolean {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadThemePreference(): ThemePreference {
+  try {
+    const raw = localStorage.getItem(THEME_KEY);
+    if (raw === 'dark' || raw === 'light') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}
+
+export function saveThemePreference(theme: ThemePreference): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function duplicateTower(source: Tower): Tower {
+  const cloned: Tower = JSON.parse(JSON.stringify(source));
+  return {
+    ...cloned,
+    id: `tower-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: `${source.name} Copy`,
+    createdAt: new Date().toISOString(),
+  };
 }

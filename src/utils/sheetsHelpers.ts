@@ -19,6 +19,7 @@ const HEADERS = [
   'Last Fertilized',
   'Last Rotated',
   'Tier Color',
+  'Tier Label',
 ];
 
 function escapeCsvCell(val: string): string {
@@ -34,6 +35,7 @@ export function buildRows(towers: Tower[]): string[][] {
     for (const tier of tower.tiers) {
       const tierColorValue =
         tier.colorId === 'custom' && tier.customColor ? tier.customColor : tier.colorId || '';
+      const tierLabelValue = tier.label || '';
       for (const pocket of tier.pockets) {
         const plant = getPlantById(pocket.plantId);
         const variety = getVarietyById(pocket.plantId, pocket.varietyId);
@@ -58,6 +60,7 @@ export function buildRows(towers: Tower[]): string[][] {
           tower.lastFertilized ? tower.lastFertilized.slice(0, 10) : '',
           tower.lastRotated ? tower.lastRotated.slice(0, 10) : '',
           tierColorValue,
+          tierLabelValue,
         ]);
       }
     }
@@ -237,6 +240,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
   const iFertilized = idxOf('last fertilized');
   const iRotated = idxOf('last rotated');
   const iTierColor = idxOf('tier color');
+  const iTierLabel = idxOf('tier label');
 
   if (iTower === -1 || iTier === -1 || iPocket === -1) {
     throw new Error('Sheet must include Tower, Tier, and Pocket columns.');
@@ -253,6 +257,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
       lastFertilized?: string;
       lastRotated?: string;
       tierColors: Map<number, string>;
+      tierLabels: Map<number, string>;
       slots: {
         tierNum: number;
         pocketNum: number;
@@ -285,6 +290,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
         colorId: (iColor >= 0 && cols[iColor]?.trim()) || 'evergreen',
         maxTier: tierNum,
         tierColors: new Map(),
+        tierLabels: new Map(),
         slots: [],
       };
       towerMap.set(tName, entry);
@@ -302,6 +308,10 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
     if (!entry.tierColors.has(tierNum) && iTierColor >= 0) {
       const rawTierColor = (cols[iTierColor] || '').trim();
       if (rawTierColor) entry.tierColors.set(tierNum, rawTierColor);
+    }
+    if (!entry.tierLabels.has(tierNum) && iTierLabel >= 0) {
+      const rawTierLabel = (cols[iTierLabel] || '').trim();
+      if (rawTierLabel) entry.tierLabels.set(tierNum, rawTierLabel);
     }
 
     entry.maxTier = Math.max(entry.maxTier, tierNum);
@@ -330,6 +340,11 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
       } else {
         tier.colorId = rawColor;
       }
+    }
+
+    for (const [tierNum, rawLabel] of entry.tierLabels.entries()) {
+      const tier = tiers[tierNum - 1];
+      if (tier) tier.label = rawLabel;
     }
 
     for (const s of entry.slots) {

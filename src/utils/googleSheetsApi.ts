@@ -137,7 +137,7 @@ export async function syncTowersToGoogleSheet(
   towers: Tower[]
 ): Promise<void> {
   const rows = buildRows(towers);
-  const colCount = rows[0]?.length ?? 15;
+  const colCount = rows[0]?.length ?? 16;
 
   // 1. Clear existing values
   await sheetsFetch(

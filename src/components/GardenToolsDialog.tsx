@@ -1,8 +1,26 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileSpreadsheet, RefreshCw, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
+import {
+  Archive,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  ShoppingBag,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { AppDialog } from './AppDialog';
-import { SeasonArchive, Tower } from '../types';
-import { buildSeedShoppingList } from '../utils/gardenHelpers';
+import { GardenSettings, SeasonArchive, Tower } from '../types';
+import { buildSeedShoppingList, getUpcomingHarvests } from '../utils/gardenHelpers';
+import { buildGardenIcs } from '../utils/icsExport';
 import { encodePlanToHash } from '../utils/storage';
 import {
   DEFAULT_GOOGLE_CLIENT_ID,
@@ -23,6 +41,8 @@ interface GardenToolsDialogProps {
   towers: Tower[];
   seasons: SeasonArchive[];
   seedChecks: Record<string, boolean>;
+  settings: GardenSettings;
+  onSaveSettings: (next: GardenSettings) => void;
   onClose: () => void;
   onToggleSeedCheck: (key: string) => void;
   onClearSeedChecks: () => void;
@@ -30,6 +50,7 @@ interface GardenToolsDialogProps {
   onRestoreSeason: (season: SeasonArchive) => void;
   onDeleteSeason: (id: string) => void;
   onImportTowers: (towers: Tower[]) => void;
+  onPrintMap: () => void;
   googleClientId: string;
   googleAccessToken: string | null;
   linkedSheet: { spreadsheetId: string; sheetId: number; spreadsheetUrl: string } | null;
@@ -43,13 +64,15 @@ interface GardenToolsDialogProps {
   }) => void;
 }
 
-type ToolsTab = 'seeds' | 'sheets' | 'seasons' | 'backup';
+type ToolsTab = 'seeds' | 'harvests' | 'sheets' | 'seasons' | 'care' | 'backup';
 
 export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   open,
   towers,
   seasons,
   seedChecks,
+  settings,
+  onSaveSettings,
   onClose,
   onToggleSeedCheck,
   onClearSeedChecks,
@@ -57,6 +80,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   onRestoreSeason,
   onDeleteSeason,
   onImportTowers,
+  onPrintMap,
   googleClientId,
   googleAccessToken,
   linkedSheet,
@@ -77,6 +101,18 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   const effectiveClientId = DEFAULT_GOOGLE_CLIENT_ID || googleClientId.trim();
 
   const seedList = useMemo(() => buildSeedShoppingList(towers), [towers]);
+  const upcomingHarvests = useMemo(() => getUpcomingHarvests(towers), [towers]);
+
+  function handleDownloadIcs() {
+    const ics = buildGardenIcs(towers, settings);
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `greenstalk-calendar-${new Date().toISOString().slice(0, 10)}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function handleExportJson() {
     const payload = {
@@ -154,6 +190,17 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'harvests'}
+          className="cat-pill"
+          aria-pressed={tab === 'harvests'}
+          onClick={() => setTab('harvests')}
+        >
+          <Calendar size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
+          Harvests ({upcomingHarvests.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'sheets'}
           className="cat-pill"
           aria-pressed={tab === 'sheets'}
@@ -176,15 +223,78 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'care'}
+          className="cat-pill"
+          aria-pressed={tab === 'care'}
+          onClick={() => setTab('care')}
+        >
+          <SlidersHorizontal size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
+          Care & Zone
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'backup'}
           className="cat-pill"
           aria-pressed={tab === 'backup'}
           onClick={() => setTab('backup')}
         >
           <Download size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
-          Backup & Share
+          Backup & Print
         </button>
       </div>
+
+      {tab === 'harvests' && (
+        <div className="field-group" style={{ gap: '0.7rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="field-label">
+              Upcoming harvests across {towers.length} {towers.length === 1 ? 'tower' : 'towers'}
+            </span>
+            <button
+              type="button"
+              className="btn primary"
+              style={{ minHeight: 32, padding: '0.2rem 0.65rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              onClick={handleDownloadIcs}
+            >
+              <Calendar size={14} />
+              <span>Export .ics Calendar</span>
+            </button>
+          </div>
+
+          {upcomingHarvests.length === 0 ? (
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
+              Add a <strong>Planted Date</strong> to any pocket to track harvest countdowns here and export calendar reminders.
+            </p>
+          ) : (
+            <div className="variety-list">
+              {upcomingHarvests.map((item) => (
+                <div
+                  key={`${item.towerId}-${item.tierNumber}-${item.pocketNumber}`}
+                  className="variety-row-btn"
+                  style={{ cursor: 'default' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                    <span style={{ fontSize: '1.15rem' }}>{item.emoji}</span>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{item.plantName}</div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {item.towerName} · T{item.tierNumber} P#{item.pocketNumber} ·{' '}
+                        {item.expectedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`pocket-harvest-pill ${item.status.isReady ? 'ready' : ''}`}
+                    style={{ position: 'static' }}
+                  >
+                    {item.status.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === 'seeds' && (
         <div className="field-group" style={{ gap: '0.6rem' }}>
@@ -747,15 +857,139 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
         </div>
       )}
 
+      {tab === 'care' && (
+        <div className="field-group" style={{ gap: '0.85rem' }}>
+          <div className="field-group">
+            <span className="field-label">Care Reminder Intervals (days)</span>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
+              Highlight Watered, Fed, and Rotate buttons when it's time to check your tower.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
+                <span>Water every</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  className="text-input"
+                  value={settings.careIntervals.waterDays}
+                  onChange={(e) =>
+                    onSaveSettings({
+                      ...settings,
+                      careIntervals: {
+                        ...settings.careIntervals,
+                        waterDays: Math.max(1, Number(e.target.value) || 1),
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
+                <span>Fertilize every</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  className="text-input"
+                  value={settings.careIntervals.fertilizeDays}
+                  onChange={(e) =>
+                    onSaveSettings({
+                      ...settings,
+                      careIntervals: {
+                        ...settings.careIntervals,
+                        fertilizeDays: Math.max(1, Number(e.target.value) || 1),
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
+                <span>Rotate every</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  className="text-input"
+                  value={settings.careIntervals.rotateDays}
+                  onChange={(e) =>
+                    onSaveSettings({
+                      ...settings,
+                      careIntervals: {
+                        ...settings.careIntervals,
+                        rotateDays: Math.max(1, Number(e.target.value) || 1),
+                      },
+                    })
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">USDA Zone & Frost Dates (optional)</span>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
+              Unlocks warm- vs. cool-season planting tips on each tier and inside the plant picker.
+            </p>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
+              <span>USDA Hardiness Zone</span>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="e.g. 6b, 8a"
+                value={settings.zone ?? ''}
+                onChange={(e) => onSaveSettings({ ...settings, zone: e.target.value.trim() || undefined })}
+              />
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
+                <span>Last Spring Frost</span>
+                <input
+                  type="date"
+                  className="text-input"
+                  value={settings.lastSpringFrost ?? ''}
+                  onChange={(e) =>
+                    onSaveSettings({ ...settings, lastSpringFrost: e.target.value || undefined })
+                  }
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
+                <span>First Fall Frost</span>
+                <input
+                  type="date"
+                  className="text-input"
+                  value={settings.firstFallFrost ?? ''}
+                  onChange={(e) =>
+                    onSaveSettings({ ...settings, firstFallFrost: e.target.value || undefined })
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+
       {tab === 'backup' && (
         <div className="field-group" style={{ gap: '0.75rem' }}>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
-            Your plan is saved automatically on this device. Use these tools to move or back up your towers across devices.
+            Your plan is saved automatically on this device. Use these tools to print, share, or back up your towers.
           </p>
 
           <button
             type="button"
             className="btn primary"
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
+            onClick={() => {
+              onClose();
+              onPrintMap();
+            }}
+          >
+            <Printer size={16} />
+            <span>Print Pocket Map</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn"
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
             onClick={handleCopyShareLink}
           >
