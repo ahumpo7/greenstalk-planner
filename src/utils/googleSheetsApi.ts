@@ -34,6 +34,16 @@ declare global {
   }
 }
 
+export class GoogleSheetsApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'GoogleSheetsApiError';
+    this.status = status;
+  }
+}
+
 let gisLoadPromise: Promise<void> | null = null;
 
 export function loadGoogleIdentityScript(): Promise<void> {
@@ -46,7 +56,10 @@ export function loadGoogleIdentityScript(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Google Sign-In script.'));
+    script.onerror = () => {
+      gisLoadPromise = null;
+      reject(new Error('Failed to load Google Sign-In script.'));
+    };
     document.head.appendChild(script);
   });
 
@@ -85,7 +98,7 @@ async function sheetsFetch(url: string, accessToken: string, init: RequestInit =
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Google Sheets API error (${res.status}): ${text}`);
+    throw new GoogleSheetsApiError(res.status, `Google Sheets API error (${res.status}): ${text}`);
   }
   return res.json();
 }

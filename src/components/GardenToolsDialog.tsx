@@ -33,6 +33,7 @@ interface GardenToolsDialogProps {
   googleAccessToken: string | null;
   linkedSheet: { spreadsheetId: string; sheetId: number; spreadsheetUrl: string } | null;
   autoSyncSheet: boolean;
+  sheetSyncError?: string | null;
   onSaveGoogleConfig: (cfg: {
     clientId?: string;
     accessToken?: string | null;
@@ -59,6 +60,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   googleAccessToken,
   linkedSheet,
   autoSyncSheet,
+  sheetSyncError,
   onSaveGoogleConfig,
 }) => {
   const [tab, setTab] = useState<ToolsTab>('seeds');
@@ -68,7 +70,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   const [showOAuthSetup, setShowOAuthSetup] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
   const [sheetUrl, setSheetUrl] = useState('');
-  const [sheetStatus, setSheetStatus] = useState<string | null>(null);
+  const [sheetStatus, setSheetStatus] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   const effectiveClientId = DEFAULT_GOOGLE_CLIENT_ID || googleClientId.trim();
@@ -311,7 +313,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
               </div>
             )}
 
-            {!googleAccessToken || !linkedSheet ? (
+            {!linkedSheet ? (
               <button
                 type="button"
                 className="btn primary"
@@ -323,12 +325,15 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                   setSheetStatus(null);
                   try {
                     const token = await requestGoogleAccessToken(effectiveClientId);
-                    const sheet = linkedSheet ?? (await createGreenStalkSpreadsheet(token));
+                    const sheet = await createGreenStalkSpreadsheet(token);
                     await syncTowersToGoogleSheet(token, sheet.spreadsheetId, sheet.sheetId, towers);
                     onSaveGoogleConfig({ accessToken: token, linkedSheet: sheet });
-                    setSheetStatus('Connected & synced to your Google Sheet!');
+                    setSheetStatus({ text: 'Connected & synced to your Google Sheet!', tone: 'ok' });
                   } catch (err) {
-                    setSheetStatus(err instanceof Error ? err.message : 'Google sign-in failed.');
+                    setSheetStatus({
+                      text: err instanceof Error ? err.message : 'Google sign-in failed.',
+                      tone: 'error',
+                    });
                   } finally {
                     setSyncingNow(false);
                   }
@@ -337,6 +342,63 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                 <FileSpreadsheet size={16} />
                 <span>{syncingNow ? 'Connecting...' : 'Connect Google Account & Create Sheet'}</span>
               </button>
+            ) : !googleAccessToken ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!effectiveClientId || syncingNow}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    onClick={async () => {
+                      if (!effectiveClientId) return;
+                      setSyncingNow(true);
+                      setSheetStatus(null);
+                      try {
+                        const token = await requestGoogleAccessToken(effectiveClientId);
+                        await syncTowersToGoogleSheet(token, linkedSheet.spreadsheetId, linkedSheet.sheetId, towers);
+                        onSaveGoogleConfig({ accessToken: token });
+                        setSheetStatus({ text: 'Reconnected & synced your Google Sheet!', tone: 'ok' });
+                      } catch (err) {
+                        setSheetStatus({
+                          text: err instanceof Error ? err.message : 'Google sign-in failed.',
+                          tone: 'error',
+                        });
+                      } finally {
+                        setSyncingNow(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{syncingNow ? 'Reconnecting...' : 'Reconnect & Sync'}</span>
+                  </button>
+
+                  <a
+                    href={linkedSheet.spreadsheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open My Sheet</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      onSaveGoogleConfig({ accessToken: null, linkedSheet: null, autoSync: false });
+                      setSheetStatus(null);
+                    }}
+                  >
+                    Disconnect
+                  </button>
+                </div>
+                <span style={{ fontSize: '0.75rem', color: '#3b5743' }}>
+                  Your sheet is still linked. Reconnect with Google to push new updates.
+                </span>
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -357,9 +419,12 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                           await syncTowersToGoogleSheet(token, linkedSheet.spreadsheetId, linkedSheet.sheetId, towers);
                           onSaveGoogleConfig({ accessToken: token });
                         }
-                        setSheetStatus('Google Sheet updated!');
+                        setSheetStatus({ text: 'Google Sheet updated!', tone: 'ok' });
                       } catch (err) {
-                        setSheetStatus(err instanceof Error ? err.message : 'Sync failed.');
+                        setSheetStatus({
+                          text: err instanceof Error ? err.message : 'Sync failed.',
+                          tone: 'error',
+                        });
                       } finally {
                         setSyncingNow(false);
                       }
@@ -383,9 +448,10 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    onClick={() =>
-                      onSaveGoogleConfig({ accessToken: null, linkedSheet: null, autoSync: false })
-                    }
+                    onClick={() => {
+                      onSaveGoogleConfig({ accessToken: null, linkedSheet: null, autoSync: false });
+                      setSheetStatus(null);
+                    }}
                   >
                     Disconnect
                   </button>
@@ -426,7 +492,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                   setCopiedTsv(true);
                   setTimeout(() => setCopiedTsv(false), 2500);
                 } catch {
-                  setSheetStatus('Clipboard blocked — use Download CSV instead.');
+                  setSheetStatus({ text: 'Clipboard blocked — use Download CSV instead.', tone: 'error' });
                 }
               }}
             >
@@ -491,18 +557,22 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                 onChange={async (e) => {
                   setSheetStatus(null);
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (!file) return;
                   try {
                     const text = await file.text();
                     const imported = parseCsvToTowers(text);
                     if (imported.length === 0) {
-                      setSheetStatus('No tower rows found in CSV.');
+                      setSheetStatus({ text: 'No tower rows found in CSV.', tone: 'error' });
                       return;
                     }
                     onImportTowers(imported);
                     onClose();
                   } catch (err) {
-                    setSheetStatus(err instanceof Error ? err.message : 'Failed to parse CSV.');
+                    setSheetStatus({
+                      text: err instanceof Error ? err.message : 'Failed to parse CSV.',
+                      tone: 'error',
+                    });
                   }
                 }}
               />
@@ -537,7 +607,10 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     onImportTowers(imported);
                     onClose();
                   } catch {
-                    setSheetStatus('Could not load that URL. Make sure the sheet is published as CSV.');
+                    setSheetStatus({
+                      text: 'Could not load that URL. Make sure the sheet is published as CSV.',
+                      tone: 'error',
+                    });
                   }
                 }}
               >
@@ -549,8 +622,16 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
             </span>
           </div>
 
-          {sheetStatus && (
-            <p style={{ color: 'var(--danger)', fontSize: '0.82rem', margin: 0 }}>{sheetStatus}</p>
+          {(sheetStatus || sheetSyncError) && (
+            <p
+              style={{
+                color: sheetStatus?.tone === 'ok' ? '#1f402a' : 'var(--danger)',
+                fontSize: '0.82rem',
+                margin: 0,
+              }}
+            >
+              {sheetStatus?.text ?? sheetSyncError}
+            </p>
           )}
         </div>
       )}
