@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { Tower, TowerColorPreset } from '../types';
-import { getPlantById } from '../data/plants';
+import { getPlantById, getPocketDisplayName } from '../data/plants';
 import { getPlantSpriteTexture } from '../utils/plantTextures';
 
 interface Tower3DViewProps {
@@ -216,7 +216,7 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
         interactiveMeshes.push(soilMesh);
 
         const plant = getPlantById(pocket.plantId);
-        const plantName = pocket.customName || plant?.name;
+        const plantName = getPocketDisplayName(pocket);
         const plantEmoji = pocket.customEmoji || plant?.emoji;
 
         if (plantName) {

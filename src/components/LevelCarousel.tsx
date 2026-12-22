@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
 import { PocketSlot, Tower, TowerColorPreset } from '../types';
-import { getPlantById } from '../data/plants';
+import { getPlantById, getPocketDisplayName } from '../data/plants';
 
 interface LevelCarouselProps {
   tower: Tower;
@@ -165,7 +165,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
 
   function renderPocketLabel(pocket: PocketSlot) {
     const plant = getPlantById(pocket.plantId);
-    const name = pocket.customName || plant?.name;
+    const name = getPocketDisplayName(pocket);
     const emoji = pocket.customEmoji || plant?.emoji;
 
     if (!name) {
@@ -303,7 +303,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                           }}
                           onClick={() => onSelectPocket(idx, pocket.pocketIndex)}
                           aria-label={`Tier ${tier.tierNumber}, Pocket ${pocket.pocketIndex + 1}: ${
-                            pocket.customName || getPlantById(pocket.plantId)?.name || 'Empty'
+                            getPocketDisplayName(pocket) || 'Empty'
                           }`}
                         >
                           <span className="pocket-num">#{pocket.pocketIndex + 1}</span>

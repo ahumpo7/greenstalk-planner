@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { AppDialog } from './AppDialog';
-import { CATEGORY_LABELS, PLANTS } from '../data/plants';
-import { PlantCategory, PocketSlot } from '../types';
+import { CATEGORY_LABELS, PLANTS, getPlantById } from '../data/plants';
+import { PlantCategory, PlantDefinition, PlantVariety, PocketSlot } from '../types';
 
 interface PlantPickerDialogProps {
   open: boolean;
@@ -22,7 +23,13 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<PlantCategory | 'all'>('all');
+  const [drilledPlantId, setDrilledPlantId] = useState<string | null>(null);
+
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
+  const [selectedVarietyId, setSelectedVarietyId] = useState<string | undefined>(undefined);
+  const [selectedVarietyName, setSelectedVarietyName] = useState<string | undefined>(undefined);
+  const [customVarietyInput, setCustomVarietyInput] = useState('');
+
   const [customName, setCustomName] = useState('');
   const [customEmoji, setCustomEmoji] = useState('🌱');
   const [notes, setNotes] = useState('');
@@ -32,7 +39,13 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
     if (open && pocket) {
       setSearch('');
       setCategory(pocket.customName ? 'custom' : 'all');
+      setDrilledPlantId(pocket.plantId ?? null);
       setSelectedPlantId(pocket.plantId);
+      setSelectedVarietyId(pocket.varietyId);
+      setSelectedVarietyName(pocket.varietyName);
+      setCustomVarietyInput(
+        pocket.plantId && !pocket.varietyId && pocket.varietyName ? pocket.varietyName : ''
+      );
       setCustomName(pocket.customName || '');
       setCustomEmoji(pocket.customEmoji || '🌱');
       setNotes(pocket.notes || '');
@@ -40,18 +53,43 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
     }
   }, [open, pocket]);
 
-  const filteredPlants = useMemo(() => {
+  const drilledPlant = useMemo(() => getPlantById(drilledPlantId), [drilledPlantId]);
+
+  const searchResults = useMemo(() => {
     const q = search.trim().toLowerCase();
+    if (!q) return { plants: [] as PlantDefinition[], varieties: [] as { plant: PlantDefinition; variety: PlantVariety }[] };
+
+    const matchingPlants: PlantDefinition[] = [];
+    const matchingVarieties: { plant: PlantDefinition; variety: PlantVariety }[] = [];
+
+    for (const plant of PLANTS) {
+      if (category !== 'all' && category !== 'custom' && plant.category !== category) continue;
+      if (plant.name.toLowerCase().includes(q)) {
+        matchingPlants.push(plant);
+      }
+      for (const v of plant.varieties) {
+        if (
+          v.name.toLowerCase().includes(q) ||
+          (v.notes && v.notes.toLowerCase().includes(q))
+        ) {
+          matchingVarieties.push({ plant, variety: v });
+        }
+      }
+    }
+    return { plants: matchingPlants, varieties: matchingVarieties };
+  }, [search, category]);
+
+  const browsedPlants = useMemo(() => {
     return PLANTS.filter((p) => {
       if (category !== 'all' && category !== 'custom' && p.category !== category) return false;
-      if (q && !p.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [search, category]);
+  }, [category]);
 
   if (!pocket) return null;
 
   const isCustomMode = category === 'custom';
+  const isSearching = search.trim().length > 0;
 
   function handleSave(applyToWholeTier = false) {
     if (!pocket) return;
@@ -61,6 +99,8 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
         {
           pocketIndex: pocket.pocketIndex,
           plantId: null,
+          varietyId: undefined,
+          varietyName: undefined,
           customName: trimmed || undefined,
           customEmoji: trimmed ? customEmoji : undefined,
           notes: notes.trim() || undefined,
@@ -71,10 +111,13 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
       return;
     }
 
+    const customVarTrimmed = customVarietyInput.trim();
     onSavePocket(
       {
         pocketIndex: pocket.pocketIndex,
         plantId: selectedPlantId,
+        varietyId: customVarTrimmed ? undefined : selectedVarietyId,
+        varietyName: customVarTrimmed || selectedVarietyName,
         customName: undefined,
         customEmoji: undefined,
         notes: notes.trim() || undefined,
@@ -90,6 +133,13 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
       pocketIndex: pocket.pocketIndex,
       plantId: null,
     });
+  }
+
+  function selectVariety(plant: PlantDefinition, variety?: PlantVariety) {
+    setSelectedPlantId(plant.id);
+    setSelectedVarietyId(variety?.id);
+    setSelectedVarietyName(variety?.name);
+    setCustomVarietyInput('');
   }
 
   return (
@@ -121,13 +171,13 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
     >
       <div className="field-group">
         <label htmlFor="plant-search" className="visually-hidden">
-          Search plants
+          Search plants or seed varieties
         </label>
         <input
           id="plant-search"
           type="search"
           className="text-input"
-          placeholder="Search plants (e.g. strawberry, basil, lettuce)..."
+          placeholder="Search any plant or variety (e.g. Rutgers, Albion, Genovese)..."
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -142,7 +192,10 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
           type="button"
           className="cat-pill"
           aria-pressed={category === 'all'}
-          onClick={() => setCategory('all')}
+          onClick={() => {
+            setCategory('all');
+            setDrilledPlantId(null);
+          }}
         >
           All
         </button>
@@ -152,7 +205,10 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
             type="button"
             className="cat-pill"
             aria-pressed={category === cat}
-            onClick={() => setCategory(cat)}
+            onClick={() => {
+              setCategory(cat);
+              setDrilledPlantId(null);
+            }}
           >
             {CATEGORY_LABELS[cat]}
           </button>
@@ -162,13 +218,13 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
       {isCustomMode ? (
         <div className="field-group">
           <label htmlFor="custom-plant-name" className="field-label">
-            Custom Plant Name
+            Custom Plant or Seed Variety
           </label>
           <input
             id="custom-plant-name"
             type="text"
             className="text-input"
-            placeholder="e.g. Alpine Strawberry, Lemon Verbena"
+            placeholder="e.g. Cherokee Purple Tomato, Lemon Verbena"
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
           />
@@ -196,9 +252,159 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
             ))}
           </div>
         </div>
+      ) : isSearching ? (
+        <div className="field-group" style={{ gap: '0.65rem' }}>
+          {searchResults.varieties.length > 0 && (
+            <>
+              <span className="field-label">Seed Varieties ({searchResults.varieties.length})</span>
+              <div className="plant-grid" role="group" aria-label="Matching seed varieties">
+                {searchResults.varieties.map(({ plant, variety }) => {
+                  const isSelected =
+                    selectedPlantId === plant.id && selectedVarietyId === variety.id;
+                  return (
+                    <button
+                      key={`${plant.id}-${variety.id}`}
+                      type="button"
+                      className="plant-option-btn"
+                      aria-pressed={isSelected}
+                      onClick={() => selectVariety(plant, variety)}
+                    >
+                      <span style={{ fontSize: '1.45rem', lineHeight: 1 }} aria-hidden="true">
+                        {plant.emoji}
+                      </span>
+                      <span style={{ fontWeight: 700, fontSize: '0.84rem' }}>{variety.name}</span>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                        {plant.name} {variety.daysToHarvest ? `· ${variety.daysToHarvest}` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {searchResults.plants.length > 0 && (
+            <>
+              <span className="field-label">Plant Types</span>
+              <div className="plant-grid" role="group" aria-label="Matching plant types">
+                {searchResults.plants.map((plant) => (
+                  <button
+                    key={plant.id}
+                    type="button"
+                    className="plant-option-btn"
+                    aria-pressed={selectedPlantId === plant.id && !selectedVarietyId}
+                    onClick={() => {
+                      setSearch('');
+                      setDrilledPlantId(plant.id);
+                      selectVariety(plant, undefined);
+                    }}
+                  >
+                    <span style={{ fontSize: '1.45rem', lineHeight: 1 }} aria-hidden="true">
+                      {plant.emoji}
+                    </span>
+                    <span style={{ fontWeight: 700, fontSize: '0.84rem' }}>{plant.name}</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--accent)', fontWeight: 600 }}>
+                      {plant.varieties.length} varieties →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {searchResults.varieties.length === 0 && searchResults.plants.length === 0 && (
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', margin: '0.25rem 0' }}>
+              No matching varieties found. Try switching to the <strong>Custom</strong> tab to add "{search}".
+            </p>
+          )}
+        </div>
+      ) : drilledPlant ? (
+        <div className="field-group" style={{ gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ minHeight: 34, padding: '0.25rem 0.7rem', fontSize: '0.8rem' }}
+              onClick={() => setDrilledPlantId(null)}
+            >
+              <ArrowLeft size={15} />
+              <span>All Plants</span>
+            </button>
+            <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+              {drilledPlant.emoji} {drilledPlant.name} Varieties
+            </span>
+          </div>
+
+          <div className="variety-list" role="group" aria-label={`${drilledPlant.name} varieties`}>
+            <button
+              type="button"
+              className="variety-row-btn"
+              aria-pressed={
+                selectedPlantId === drilledPlant.id && !selectedVarietyId && !customVarietyInput.trim()
+              }
+              onClick={() => selectVariety(drilledPlant, undefined)}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  General {drilledPlant.name}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  Any variety · {drilledPlant.daysToHarvest}
+                </div>
+              </div>
+            </button>
+
+            {drilledPlant.varieties.map((v) => {
+              const isSelected =
+                selectedPlantId === drilledPlant.id &&
+                selectedVarietyId === v.id &&
+                !customVarietyInput.trim();
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  className="variety-row-btn"
+                  aria-pressed={isSelected}
+                  onClick={() => selectVariety(drilledPlant, v)}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{v.name}</div>
+                    {v.notes && (
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        {v.notes}
+                      </div>
+                    )}
+                  </div>
+                  {v.daysToHarvest && (
+                    <span className="tier-tag">{v.daysToHarvest}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="custom-variety-input" className="field-label">
+              Or enter another {drilledPlant.name} variety:
+            </label>
+            <input
+              id="custom-variety-input"
+              type="text"
+              className="text-input"
+              placeholder={`e.g. Custom ${drilledPlant.name} seed packet`}
+              value={customVarietyInput}
+              onChange={(e) => {
+                setCustomVarietyInput(e.target.value);
+                setSelectedPlantId(drilledPlant.id);
+                setSelectedVarietyId(undefined);
+                setSelectedVarietyName(undefined);
+              }}
+            />
+          </div>
+        </div>
       ) : (
-        <div className="plant-grid" role="group" aria-label="Select a plant">
-          {filteredPlants.map((plant) => {
+        <div className="plant-grid" role="group" aria-label="Select a plant type to see varieties">
+          {browsedPlants.map((plant) => {
             const isSelected = selectedPlantId === plant.id;
             return (
               <button
@@ -206,17 +412,28 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
                 type="button"
                 className="plant-option-btn"
                 aria-pressed={isSelected}
-                onClick={() => setSelectedPlantId(plant.id)}
+                onClick={() => {
+                  setDrilledPlantId(plant.id);
+                  if (selectedPlantId !== plant.id) {
+                    selectVariety(plant, plant.varieties[0]);
+                  }
+                }}
               >
                 <span style={{ fontSize: '1.55rem', lineHeight: 1 }} aria-hidden="true">
                   {plant.emoji}
                 </span>
                 <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>{plant.name}</span>
-                {plant.daysToHarvest && (
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                    {plant.daysToHarvest}
-                  </span>
-                )}
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    color: 'var(--text-muted)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.15rem',
+                  }}
+                >
+                  {plant.varieties.length} varieties <ChevronRight size={12} />
+                </span>
               </button>
             );
           })}

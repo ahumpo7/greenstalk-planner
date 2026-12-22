@@ -1,5 +1,12 @@
 export type PlantCategory = 'greens' | 'herbs' | 'fruiting' | 'roots' | 'flowers' | 'custom';
 
+export interface PlantVariety {
+  id: string;
+  name: string;
+  daysToHarvest?: string;
+  notes?: string;
+}
+
 export interface PlantDefinition {
   id: string;
   name: string;
@@ -9,11 +16,14 @@ export interface PlantDefinition {
   recommendedTiers: 'top' | 'middle' | 'bottom' | 'any';
   daysToHarvest?: string;
   tip?: string;
+  varieties: PlantVariety[];
 }
 
 export interface PocketSlot {
   pocketIndex: number; // 0..5 (displayed as Pocket 1..6)
   plantId: string | null;
+  varietyId?: string;
+  varietyName?: string;
   customName?: string;
   customEmoji?: string;
   plantedDate?: string;

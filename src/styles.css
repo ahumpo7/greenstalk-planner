@@ -833,6 +833,39 @@ dialog::backdrop {
   background: #edf5ef;
 }
 
+.variety-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 230px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.variety-row-btn {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.variety-row-btn:hover {
+  background: var(--surface-alt);
+}
+
+.variety-row-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  border-width: 2px;
+  background: #edf5ef;
+}
+
 .btn {
   min-height: 40px;
   padding: 0.5rem 0.95rem;
