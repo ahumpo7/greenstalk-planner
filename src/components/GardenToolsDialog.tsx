@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, Check, Copy, Download, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
+import { Archive, Check, Copy, Download, ExternalLink, FileSpreadsheet, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
 import { AppDialog } from './AppDialog';
 import { SeasonArchive, Tower } from '../types';
 import { buildSeedShoppingList } from '../utils/gardenHelpers';
 import { encodePlanToHash } from '../utils/storage';
+import { parseCsvToTowers, towersToCsv, towersToTsv } from '../utils/sheetsHelpers';
 
 interface GardenToolsDialogProps {
   open: boolean;
@@ -19,7 +20,7 @@ interface GardenToolsDialogProps {
   onImportTowers: (towers: Tower[]) => void;
 }
 
-type ToolsTab = 'seeds' | 'seasons' | 'backup';
+type ToolsTab = 'seeds' | 'sheets' | 'seasons' | 'backup';
 
 export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   open,
@@ -37,6 +38,9 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   const [tab, setTab] = useState<ToolsTab>('seeds');
   const [seasonName, setSeasonName] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedTsv, setCopiedTsv] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState('');
+  const [sheetStatus, setSheetStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   const seedList = useMemo(() => buildSeedShoppingList(towers), [towers]);
@@ -113,6 +117,17 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
         >
           <ShoppingBag size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
           Seed List ({seedList.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'sheets'}
+          className="cat-pill"
+          aria-pressed={tab === 'sheets'}
+          onClick={() => setTab('sheets')}
+        >
+          <FileSpreadsheet size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
+          Google Sheets
         </button>
         <button
           type="button"
@@ -210,6 +225,152 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                 );
               })}
             </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'sheets' && (
+        <div className="field-group" style={{ gap: '0.75rem' }}>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
+            Send your tower plan straight to Google Sheets, or import a published Google Sheet CSV back into the app.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn primary"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(towersToTsv(towers));
+                  setCopiedTsv(true);
+                  setTimeout(() => setCopiedTsv(false), 2500);
+                } catch {
+                  setSheetStatus('Clipboard blocked — use Download CSV instead.');
+                }
+              }}
+            >
+              {copiedTsv ? <Check size={16} /> : <Copy size={16} />}
+              <span>{copiedTsv ? 'Copied! Paste in Sheet' : 'Copy for Sheets'}</span>
+            </button>
+
+            <a
+              href="https://sheets.new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                textDecoration: 'none',
+              }}
+            >
+              <ExternalLink size={15} />
+              <span>New Google Sheet</span>
+            </a>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+              onClick={() => {
+                const csv = towersToCsv(towers);
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `greenstalk-sheets-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              <Download size={15} />
+              <span>Download CSV</span>
+            </button>
+
+            <label
+              className="btn"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                cursor: 'pointer',
+              }}
+            >
+              <Upload size={15} />
+              <span>Import CSV</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  setSheetStatus(null);
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const text = await file.text();
+                    const imported = parseCsvToTowers(text);
+                    if (imported.length === 0) {
+                      setSheetStatus('No tower rows found in CSV.');
+                      return;
+                    }
+                    onImportTowers(imported);
+                    onClose();
+                  } catch (err) {
+                    setSheetStatus(err instanceof Error ? err.message : 'Failed to parse CSV.');
+                  }
+                }}
+              />
+            </label>
+          </div>
+
+          <div className="field-group" style={{ marginTop: '0.25rem' }}>
+            <label htmlFor="gsheet-csv-url" className="field-label">
+              Sync from a Published Google Sheet CSV URL
+            </label>
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              <input
+                id="gsheet-csv-url"
+                type="url"
+                className="text-input"
+                placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv"
+                value={sheetUrl}
+                onChange={(e) => setSheetUrl(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn"
+                onClick={async () => {
+                  setSheetStatus(null);
+                  if (!sheetUrl.trim()) return;
+                  try {
+                    const res = await fetch(sheetUrl.trim());
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const text = await res.text();
+                    const imported = parseCsvToTowers(text);
+                    if (imported.length === 0) throw new Error('No tower rows found.');
+                    onImportTowers(imported);
+                    onClose();
+                  } catch {
+                    setSheetStatus('Could not load that URL. Make sure the sheet is published as CSV.');
+                  }
+                }}
+              >
+                Import
+              </button>
+            </div>
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+              In Google Sheets: File → Share → Publish to web → Comma-separated values (.csv)
+            </span>
+          </div>
+
+          {sheetStatus && (
+            <p style={{ color: 'var(--danger)', fontSize: '0.82rem', margin: 0 }}>{sheetStatus}</p>
           )}
         </div>
       )}
