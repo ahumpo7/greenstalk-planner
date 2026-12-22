@@ -1,4 +1,4 @@
-import { TowerColorPreset } from '../types';
+import { TowerColorPreset, TowerTier } from '../types';
 
 export const TOWER_COLORS: TowerColorPreset[] = [
   {
@@ -132,4 +132,12 @@ export function resolveTowerColor(colorId: string, customColor?: string): TowerC
     };
   }
   return TOWER_COLORS.find((c) => c.id === colorId) ?? TOWER_COLORS[0];
+}
+
+export function resolveTierColor(
+  tier: Pick<TowerTier, 'colorId' | 'customColor'>,
+  towerColor: TowerColorPreset
+): TowerColorPreset {
+  if (!tier.colorId) return towerColor;
+  return resolveTowerColor(tier.colorId, tier.customColor);
 }

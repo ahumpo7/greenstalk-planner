@@ -35,6 +35,8 @@ export interface PocketSlot {
 export interface TowerTier {
   tierNumber: number; // 1 = Top, N = Bottom
   label?: string;
+  colorId?: string;
+  customColor?: string;
   pockets: PocketSlot[]; // always 6 pockets per GreenStalk tier
 }
 

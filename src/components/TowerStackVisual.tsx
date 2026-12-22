@@ -1,6 +1,7 @@
 import React from 'react';
 import { Tower, TowerColorPreset } from '../types';
 import { getPlantById } from '../data/plants';
+import { resolveTierColor } from '../data/towerColors';
 
 interface TowerStackVisualProps {
   tower: Tower;
@@ -46,7 +47,8 @@ export const TowerStackVisual: React.FC<TowerStackVisualProps> = ({
         {tower.tiers.map((tier, idx) => {
           const y = topOffset + idx * tierHeight;
           const isActive = idx === activeTierIndex;
-          const plantedCount = tier.pockets.filter((p) => p.plantId !== null).length;
+          const plantedCount = tier.pockets.filter((p) => p.plantId !== null || p.customName).length;
+          const tierColor = resolveTierColor(tier, color);
 
           return (
             <g
@@ -55,7 +57,7 @@ export const TowerStackVisual: React.FC<TowerStackVisualProps> = ({
               style={{ cursor: 'pointer' }}
               role="button"
               tabIndex={0}
-              aria-label={`Jump to Tier ${tier.tierNumber} (${plantedCount} of 6 planted)`}
+              aria-label={`Jump to Tier ${tier.tierNumber} (${tierColor.name}, ${plantedCount} of 6 planted)`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -81,8 +83,8 @@ export const TowerStackVisual: React.FC<TowerStackVisualProps> = ({
               {/* Tier planter body */}
               <path
                 d={`M40 ${y + 4} L180 ${y + 4} L172 ${y + tierHeight - 2} Q110 ${y + tierHeight + 4} 48 ${y + tierHeight - 2} Z`}
-                fill={isActive ? color.highlightHex : color.hex}
-                stroke={color.shadeHex}
+                fill={isActive ? tierColor.highlightHex : tierColor.hex}
+                stroke={tierColor.shadeHex}
                 strokeWidth="1.5"
               />
 
@@ -92,8 +94,8 @@ export const TowerStackVisual: React.FC<TowerStackVisualProps> = ({
                 cy={y + 4}
                 rx="70"
                 ry="6"
-                fill={color.highlightHex}
-                stroke={color.shadeHex}
+                fill={tierColor.highlightHex}
+                stroke={tierColor.shadeHex}
                 strokeWidth="1.2"
               />
 
@@ -108,7 +110,7 @@ export const TowerStackVisual: React.FC<TowerStackVisualProps> = ({
                       cx={px}
                       cy={py}
                       r="6.5"
-                      fill={plant || pocket.customName ? '#ffffff' : color.shadeHex}
+                      fill={plant || pocket.customName ? '#ffffff' : tierColor.shadeHex}
                       opacity={plant || pocket.customName ? 0.95 : 0.45}
                     />
                     {(plant || pocket.customEmoji) && (

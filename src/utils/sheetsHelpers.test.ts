@@ -18,6 +18,9 @@ describe('sheetsHelpers', () => {
     tower.lastWatered = '2026-12-20T10:00:00.000Z';
     tower.lastFertilized = '2026-12-18T10:00:00.000Z';
     tower.lastRotated = '2026-12-21T10:00:00.000Z';
+    tower.tiers[0].colorId = 'terracotta';
+    tower.tiers[1].colorId = 'custom';
+    tower.tiers[1].customColor = '#123456';
     tower.tiers[0].pockets[0] = {
       pocketIndex: 0,
       plantId: 'lettuce',
@@ -35,9 +38,11 @@ describe('sheetsHelpers', () => {
 
     const rows = buildRows([tower]);
     expect(rows[0]).toContain('Last Rotated');
+    expect(rows[0]).toContain('Tier Color');
     expect(rows[1][11]).toBe('2026-12-20');
     expect(rows[1][12]).toBe('2026-12-18');
     expect(rows[1][13]).toBe('2026-12-21');
+    expect(rows[1][14]).toBe('terracotta');
 
     const csv = towersToCsv([tower]);
     expect(csv).toContain('"Front, sunny side"');
@@ -49,6 +54,10 @@ describe('sheetsHelpers', () => {
     expect(restored[0].lastWatered).toBe('2026-12-20T12:00:00');
     expect(restored[0].lastFertilized).toBe('2026-12-18T12:00:00');
     expect(restored[0].lastRotated).toBe('2026-12-21T12:00:00');
+    expect(restored[0].tiers[0].colorId).toBe('terracotta');
+    expect(restored[0].tiers[1].colorId).toBe('custom');
+    expect(restored[0].tiers[1].customColor).toBe('#123456');
+    expect(restored[0].tiers[2].colorId).toBeUndefined();
 
     const p0 = restored[0].tiers[0].pockets[0];
     expect(p0.plantId).toBe('lettuce');

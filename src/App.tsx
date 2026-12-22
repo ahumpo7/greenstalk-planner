@@ -421,7 +421,24 @@ export const App: React.FC = () => {
           </div>
 
           <div className="field-group">
-            <span className="field-label">Tower Color ({activeColor.name})</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span className="field-label">Tower Color ({activeColor.name})</span>
+              {activeTower.tiers.some((t) => t.colorId !== undefined) && (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ minHeight: 26, padding: '0.1rem 0.5rem', fontSize: '0.72rem' }}
+                  onClick={() =>
+                    updateActiveTower((t) => ({
+                      ...t,
+                      tiers: t.tiers.map(({ colorId: _c, customColor: _cc, ...rest }) => rest),
+                    }))
+                  }
+                >
+                  Apply to all tiers
+                </button>
+              )}
+            </div>
             <div className="color-strip" role="group" aria-label="Quick change tower color">
               {TOWER_COLORS.map((c) => (
                 <button
@@ -463,6 +480,23 @@ export const App: React.FC = () => {
           activeTierIndex={activeTierIndex}
           onTierChange={setActiveTierIndex}
           onSelectPocket={(tierIdx, pocketIdx) => setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })}
+          onTierColorChange={(tierIdx, colorId, customColor) =>
+            updateActiveTower((t) => ({
+              ...t,
+              tiers: t.tiers.map((tier, idx) => {
+                if (idx !== tierIdx) return tier;
+                if (!colorId) {
+                  const { colorId: _c, customColor: _cc, ...rest } = tier;
+                  return rest;
+                }
+                return {
+                  ...tier,
+                  colorId,
+                  customColor: colorId === 'custom' ? customColor : undefined,
+                };
+              }),
+            }))
+          }
         />
       </main>
 
