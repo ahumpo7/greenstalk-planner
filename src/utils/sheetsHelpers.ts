@@ -18,6 +18,7 @@ const HEADERS = [
   'Last Watered',
   'Last Fertilized',
   'Last Rotated',
+  'Tier Color',
 ];
 
 function escapeCsvCell(val: string): string {
@@ -31,6 +32,8 @@ export function buildRows(towers: Tower[]): string[][] {
   const rows: string[][] = [HEADERS];
   for (const tower of towers) {
     for (const tier of tower.tiers) {
+      const tierColorValue =
+        tier.colorId === 'custom' && tier.customColor ? tier.customColor : tier.colorId || '';
       for (const pocket of tier.pockets) {
         const plant = getPlantById(pocket.plantId);
         const variety = getVarietyById(pocket.plantId, pocket.varietyId);
@@ -54,6 +57,7 @@ export function buildRows(towers: Tower[]): string[][] {
           tower.lastWatered ? tower.lastWatered.slice(0, 10) : '',
           tower.lastFertilized ? tower.lastFertilized.slice(0, 10) : '',
           tower.lastRotated ? tower.lastRotated.slice(0, 10) : '',
+          tierColorValue,
         ]);
       }
     }
@@ -232,6 +236,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
   const iWatered = idxOf('last watered');
   const iFertilized = idxOf('last fertilized');
   const iRotated = idxOf('last rotated');
+  const iTierColor = idxOf('tier color');
 
   if (iTower === -1 || iTier === -1 || iPocket === -1) {
     throw new Error('Sheet must include Tower, Tier, and Pocket columns.');
@@ -247,6 +252,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
       lastWatered?: string;
       lastFertilized?: string;
       lastRotated?: string;
+      tierColors: Map<number, string>;
       slots: {
         tierNum: number;
         pocketNum: number;
@@ -278,6 +284,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
         model: validModel,
         colorId: (iColor >= 0 && cols[iColor]?.trim()) || 'evergreen',
         maxTier: tierNum,
+        tierColors: new Map(),
         slots: [],
       };
       towerMap.set(tName, entry);
@@ -291,6 +298,10 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
     }
     if (!entry.lastRotated && iRotated >= 0) {
       entry.lastRotated = normalizeCareDate(cols[iRotated]);
+    }
+    if (!entry.tierColors.has(tierNum) && iTierColor >= 0) {
+      const rawTierColor = (cols[iTierColor] || '').trim();
+      if (rawTierColor) entry.tierColors.set(tierNum, rawTierColor);
     }
 
     entry.maxTier = Math.max(entry.maxTier, tierNum);
@@ -309,6 +320,17 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
   for (const entry of towerMap.values()) {
     const tierCount = defaultTierCountForModel(entry.model, entry.maxTier);
     const tiers = createEmptyTiers(tierCount);
+
+    for (const [tierNum, rawColor] of entry.tierColors.entries()) {
+      const tier = tiers[tierNum - 1];
+      if (!tier) continue;
+      if (/^#[0-9a-f]{6}$/i.test(rawColor)) {
+        tier.colorId = 'custom';
+        tier.customColor = rawColor;
+      } else {
+        tier.colorId = rawColor;
+      }
+    }
 
     for (const s of entry.slots) {
       const tier = tiers[s.tierNum - 1];

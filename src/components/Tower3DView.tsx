@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { Tower, TowerColorPreset } from '../types';
 import { getPlantById, getPocketDisplayName } from '../data/plants';
+import { resolveTierColor } from '../data/towerColors';
 import { getPlantSpriteTexture } from '../utils/plantTextures';
 
 interface Tower3DViewProps {
@@ -161,6 +162,39 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
     });
     disposableMaterials.push(foliageMat);
 
+    const mainMatCache = new Map<string, THREE.MeshStandardMaterial>([[color.hex, mainMat]]);
+    const highlightMatCache = new Map<string, THREE.MeshStandardMaterial>([
+      [color.highlightHex, highlightMat],
+    ]);
+
+    function getTierMainMat(hex: string): THREE.MeshStandardMaterial {
+      let mat = mainMatCache.get(hex);
+      if (!mat) {
+        mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(hex),
+          roughness: 0.52,
+          metalness: 0.05,
+        });
+        mainMatCache.set(hex, mat);
+        disposableMaterials.push(mat);
+      }
+      return mat;
+    }
+
+    function getTierHighlightMat(hex: string): THREE.MeshStandardMaterial {
+      let mat = highlightMatCache.get(hex);
+      if (!mat) {
+        mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(hex),
+          roughness: 0.45,
+          metalness: 0.05,
+        });
+        highlightMatCache.set(hex, mat);
+        disposableMaterials.push(mat);
+      }
+      return mat;
+    }
+
     // Build Tiers Top (0) to Bottom (N-1)
     // Real GreenStalk tiers are staggered 30° (PI/6) on alternating levels so plants have room to grow
     tower.tiers.forEach((tier, tIdx) => {
@@ -171,13 +205,17 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
       tierGroup.rotation.y = tierOffsetAngle;
       towerGroup.add(tierGroup);
 
+      const tierColor = resolveTierColor(tier, color);
+      const tierMainMat = getTierMainMat(tierColor.hex);
+      const tierHighlightMat = getTierHighlightMat(tierColor.highlightHex);
+
       // Hexagonal GreenStalk tier body
-      const body = new THREE.Mesh(tierBodyGeo, mainMat);
+      const body = new THREE.Mesh(tierBodyGeo, tierMainMat);
       body.userData = { tierIndex: tIdx };
       tierGroup.add(body);
       interactiveMeshes.push(body);
 
-      const rim = new THREE.Mesh(rimGeo, highlightMat);
+      const rim = new THREE.Mesh(rimGeo, tierHighlightMat);
       rim.rotation.x = Math.PI / 2;
       rim.position.y = (tierHeight - 0.06) / 2;
       tierGroup.add(rim);
@@ -202,7 +240,7 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
         pocketGroup.rotation.y = angle;
         tierGroup.add(pocketGroup);
 
-        const pocketMesh = new THREE.Mesh(pocketBodyGeo, highlightMat);
+        const pocketMesh = new THREE.Mesh(pocketBodyGeo, tierHighlightMat);
         pocketMesh.rotation.x = 0.22;
         pocketMesh.userData = { tierIndex: tIdx, pocketIndex: pIdx };
         pocketGroup.add(pocketMesh);

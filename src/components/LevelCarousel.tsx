@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Plus, Sparkles, Sun } from 'lucide-react';
 import { PocketSlot, Tower, TowerColorPreset } from '../types';
 import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
+import { TOWER_COLORS, resolveTierColor } from '../data/towerColors';
 import { getHarvestStatus, getPlacementWarning, getTierCompanionNotes } from '../utils/gardenHelpers';
 
 interface LevelCarouselProps {
@@ -10,6 +11,7 @@ interface LevelCarouselProps {
   activeTierIndex: number;
   onTierChange: (index: number) => void;
   onSelectPocket: (tierIndex: number, pocketIndex: number) => void;
+  onTierColorChange: (tierIndex: number, colorId: string | undefined, customColor?: string) => void;
 }
 
 function getTierSunLabel(tierIndex: number, totalTiers: number): string {
@@ -34,6 +36,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
   activeTierIndex,
   onTierChange,
   onSelectPocket,
+  onTierColorChange,
 }) => {
   const trackRef = useRef<HTMLDivElement>(null);
   const prevBtnRef = useRef<HTMLButtonElement>(null);
@@ -235,18 +238,33 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
           </div>
 
           <nav className="carousel-markers" aria-label="Choose a tier">
-            {tower.tiers.map((tier, idx) => (
-              <button
-                key={tier.tierNumber}
-                type="button"
-                className="tier-pill-btn"
-                aria-current={idx === activeTierIndex ? 'true' : undefined}
-                aria-label={`Go to Tier ${tier.tierNumber}`}
-                onClick={() => scrollToSlide(idx)}
-              >
-                T{tier.tierNumber}
-              </button>
-            ))}
+            {tower.tiers.map((tier, idx) => {
+              const tierColor = resolveTierColor(tier, color);
+              return (
+                <button
+                  key={tier.tierNumber}
+                  type="button"
+                  className="tier-pill-btn"
+                  aria-current={idx === activeTierIndex ? 'true' : undefined}
+                  aria-label={`Go to Tier ${tier.tierNumber} (${tierColor.name})`}
+                  onClick={() => scrollToSlide(idx)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      backgroundColor: tierColor.hex,
+                      border: '1px solid rgba(255,255,255,0.65)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>T{tier.tierNumber}</span>
+                </button>
+              );
+            })}
           </nav>
         </div>
 
@@ -260,6 +278,8 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
         >
           {tower.tiers.map((tier, idx) => {
             const plantedCount = tier.pockets.filter((p) => p.plantId !== null || p.customName).length;
+            const tierColor = resolveTierColor(tier, color);
+            const hasOverride = tier.colorId !== undefined;
             return (
               <div
                 key={tier.tierNumber}
@@ -280,10 +300,10 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                   className="planter-ring-stage"
                   style={
                     {
-                      '--tower-color': color.hex,
-                      '--tower-shade': color.shadeHex,
-                      '--tower-highlight': color.highlightHex,
-                      '--tower-text': color.textOnColor === 'dark' ? '#1E2920' : '#FFFFFF',
+                      '--tower-color': tierColor.hex,
+                      '--tower-shade': tierColor.shadeHex,
+                      '--tower-highlight': tierColor.highlightHex,
+                      '--tower-text': tierColor.textOnColor === 'dark' ? '#1E2920' : '#FFFFFF',
                     } as React.CSSProperties
                   }
                 >
@@ -326,6 +346,60 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="field-group" style={{ width: '100%' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <span className="field-label">
+                        Tier {tier.tierNumber} Color ({tierColor.name}
+                        {!hasOverride ? ' · Tower default' : ''})
+                      </span>
+                      {hasOverride && (
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ minHeight: 26, padding: '0.1rem 0.5rem', fontSize: '0.72rem' }}
+                          onClick={() => onTierColorChange(idx, undefined)}
+                        >
+                          Match Tower
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      className="color-strip"
+                      role="group"
+                      aria-label={`Color for Tier ${tier.tierNumber}`}
+                    >
+                      {TOWER_COLORS.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="color-swatch"
+                          style={{ backgroundColor: c.hex }}
+                          aria-label={`Set Tier ${tier.tierNumber} color to ${c.name}`}
+                          aria-pressed={tierColor.id === c.id}
+                          onClick={() => onTierColorChange(idx, c.id)}
+                          title={c.name}
+                        />
+                      ))}
+                      <label className="custom-color-wrap" title={`Pick custom color for Tier ${tier.tierNumber}`}>
+                        +
+                        <input
+                          type="color"
+                          className="custom-color-input"
+                          aria-label={`Pick custom color for Tier ${tier.tierNumber}`}
+                          value={tierColor.hex}
+                          onChange={(e) => onTierColorChange(idx, 'custom', e.target.value)}
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   <div className="tier-tip-banner">
