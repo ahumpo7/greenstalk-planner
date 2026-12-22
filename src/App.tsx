@@ -1,0 +1,266 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Plus, Settings, Sprout } from 'lucide-react';
+import { Tower, PocketSlot, TowerModel } from './types';
+import { TOWER_COLORS, resolveTowerColor } from './data/towerColors';
+import { TOWER_MODELS, createEmptyTiers, createTower, loadTowers, saveTowers } from './utils/storage';
+import { TowerStackVisual } from './components/TowerStackVisual';
+import { LevelCarousel } from './components/LevelCarousel';
+import { PlantPickerDialog } from './components/PlantPickerDialog';
+import { TowerModalDialog } from './components/TowerModalDialog';
+
+export const App: React.FC = () => {
+  const [towers, setTowers] = useState<Tower[]>(() => loadTowers());
+  const [activeTowerId, setActiveTowerId] = useState<string>(() => loadTowers()[0]?.id ?? '');
+  const [activeTierIndex, setActiveTierIndex] = useState(0);
+
+  const [editingPocket, setEditingPocket] = useState<{
+    tierIndex: number;
+    pocketIndex: number;
+  } | null>(null);
+
+  const [towerModalMode, setTowerModalMode] = useState<'create' | 'edit' | null>(null);
+
+  useEffect(() => {
+    saveTowers(towers);
+  }, [towers]);
+
+  const activeTower = useMemo(
+    () => towers.find((t) => t.id === activeTowerId) ?? towers[0],
+    [towers, activeTowerId]
+  );
+
+  // Keep activeTierIndex within bounds when switching towers or resizing tiers
+  useEffect(() => {
+    if (!activeTower) return;
+    if (activeTierIndex >= activeTower.tiers.length) {
+      setActiveTierIndex(Math.max(0, activeTower.tiers.length - 1));
+    }
+  }, [activeTower, activeTierIndex]);
+
+  if (!activeTower) return null;
+
+  const activeColor = resolveTowerColor(activeTower.colorId, activeTower.customColor);
+  const totalPockets = activeTower.tiers.length * 6;
+  const plantedTotal = activeTower.tiers.reduce(
+    (sum, tier) => sum + tier.pockets.filter((p) => p.plantId !== null || p.customName).length,
+    0
+  );
+
+  function updateActiveTower(updater: (t: Tower) => Tower) {
+    setTowers((prev) => prev.map((t) => (t.id === activeTower.id ? updater(t) : t)));
+  }
+
+  function handleSavePocket(updated: PocketSlot, applyToWholeTier = false) {
+    if (!editingPocket) return;
+    const { tierIndex, pocketIndex } = editingPocket;
+
+    updateActiveTower((tower) => ({
+      ...tower,
+      tiers: tower.tiers.map((tier, idx) => {
+        if (idx !== tierIndex) return tier;
+        return {
+          ...tier,
+          pockets: tier.pockets.map((p) => {
+            if (applyToWholeTier || p.pocketIndex === pocketIndex) {
+              return { ...updated, pocketIndex: p.pocketIndex };
+            }
+            return p;
+          }),
+        };
+      }),
+    }));
+    setEditingPocket(null);
+  }
+
+  function handleCreateOrEditTower(data: {
+    name: string;
+    model: TowerModel;
+    colorId: string;
+    customColor?: string;
+    tierCount: number;
+  }) {
+    if (towerModalMode === 'create') {
+      const created = createTower(data);
+      setTowers((prev) => [...prev, created]);
+      setActiveTowerId(created.id);
+      setActiveTierIndex(0);
+    } else if (towerModalMode === 'edit') {
+      updateActiveTower((tower) => {
+        let nextTiers = tower.tiers;
+        if (data.tierCount > tower.tiers.length) {
+          const extra = createEmptyTiers(data.tierCount - tower.tiers.length).map((t, i) => ({
+            ...t,
+            tierNumber: tower.tiers.length + i + 1,
+          }));
+          nextTiers = [...tower.tiers, ...extra];
+        } else if (data.tierCount < tower.tiers.length) {
+          nextTiers = tower.tiers.slice(0, data.tierCount);
+        }
+        return {
+          ...tower,
+          name: data.name,
+          model: data.model,
+          colorId: data.colorId,
+          customColor: data.customColor,
+          tiers: nextTiers,
+        };
+      });
+    }
+    setTowerModalMode(null);
+  }
+
+  function handleDeleteActiveTower() {
+    if (towers.length <= 1) return;
+    const remaining = towers.filter((t) => t.id !== activeTower.id);
+    setTowers(remaining);
+    setActiveTowerId(remaining[0].id);
+    setActiveTierIndex(0);
+    setTowerModalMode(null);
+  }
+
+  const currentEditingPocketObj =
+    editingPocket !== null
+      ? activeTower.tiers[editingPocket.tierIndex]?.pockets[editingPocket.pocketIndex] ?? null
+      : null;
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="header-inner">
+          <div className="brand-row">
+            <h1 className="brand-title">
+              <span className="brand-badge" style={{ background: activeColor.hex }} aria-hidden="true">
+                <Sprout size={18} />
+              </span>
+              GreenStalk Planner
+            </h1>
+
+            <div className="header-actions">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setTowerModalMode('edit')}
+                aria-label="Tower settings"
+              >
+                <Settings size={17} />
+                <span>Settings</span>
+              </button>
+              <button
+                type="button"
+                className="icon-btn primary"
+                onClick={() => setTowerModalMode('create')}
+              >
+                <Plus size={17} />
+                <span>Add Tower</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="tower-tabs" role="group" aria-label="Your towers">
+            {towers.map((tower) => {
+              const tColor = resolveTowerColor(tower.colorId, tower.customColor);
+              const isSelected = tower.id === activeTower.id;
+              return (
+                <button
+                  key={tower.id}
+                  type="button"
+                  className="tower-tab"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setActiveTowerId(tower.id);
+                    setActiveTierIndex(0);
+                  }}
+                >
+                  <span className="tower-dot" style={{ background: tColor.hex }} aria-hidden="true" />
+                  <span>{tower.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      <main className="app-main">
+        <aside className="card tower-overview-card" aria-label="Tower overview and color">
+          <div className="tower-meta-header">
+            <div>
+              <h2 className="tower-name">{activeTower.name}</h2>
+              <p className="tower-subtitle">
+                {TOWER_MODELS[activeTower.model]?.label ?? 'Custom'} · {plantedTotal}/{totalPockets} planted
+              </p>
+            </div>
+          </div>
+
+          <TowerStackVisual
+            tower={activeTower}
+            color={activeColor}
+            activeTierIndex={activeTierIndex}
+            onSelectTier={setActiveTierIndex}
+          />
+
+          <div className="field-group">
+            <span className="field-label">Tower Color ({activeColor.name})</span>
+            <div className="color-strip" role="group" aria-label="Quick change tower color">
+              {TOWER_COLORS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="color-swatch"
+                  style={{ backgroundColor: c.hex }}
+                  aria-label={`Set tower color to ${c.name}`}
+                  aria-pressed={activeTower.colorId === c.id}
+                  onClick={() =>
+                    updateActiveTower((t) => ({ ...t, colorId: c.id, customColor: undefined }))
+                  }
+                  title={c.name}
+                />
+              ))}
+              <label className="custom-color-wrap" title="Pick custom tower color">
+                +
+                <input
+                  type="color"
+                  className="custom-color-input"
+                  aria-label="Pick custom tower color"
+                  value={activeColor.hex}
+                  onChange={(e) =>
+                    updateActiveTower((t) => ({
+                      ...t,
+                      colorId: 'custom',
+                      customColor: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        <LevelCarousel
+          tower={activeTower}
+          color={activeColor}
+          activeTierIndex={activeTierIndex}
+          onTierChange={setActiveTierIndex}
+          onSelectPocket={(tierIdx, pocketIdx) => setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })}
+        />
+      </main>
+
+      <PlantPickerDialog
+        open={editingPocket !== null}
+        tierNumber={editingPocket !== null ? editingPocket.tierIndex + 1 : 1}
+        pocket={currentEditingPocketObj}
+        onClose={() => setEditingPocket(null)}
+        onSavePocket={handleSavePocket}
+      />
+
+      <TowerModalDialog
+        open={towerModalMode !== null}
+        mode={towerModalMode ?? 'create'}
+        initialTower={activeTower}
+        canDelete={towers.length > 1}
+        onClose={() => setTowerModalMode(null)}
+        onSubmit={handleCreateOrEditTower}
+        onDelete={handleDeleteActiveTower}
+      />
+    </div>
+  );
+};

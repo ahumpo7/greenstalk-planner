@@ -1,0 +1,307 @@
+import React, { useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
+import { PocketSlot, Tower, TowerColorPreset } from '../types';
+import { getPlantById } from '../data/plants';
+
+interface LevelCarouselProps {
+  tower: Tower;
+  color: TowerColorPreset;
+  activeTierIndex: number;
+  onTierChange: (index: number) => void;
+  onSelectPocket: (tierIndex: number, pocketIndex: number) => void;
+}
+
+function getTierSunLabel(tierIndex: number, totalTiers: number): string {
+  if (tierIndex === 0) return 'Top Tier · Most Sun';
+  if (tierIndex === totalTiers - 1) return 'Bottom Tier · Cooler & Shadier';
+  return 'Middle Tier · Balanced';
+}
+
+function getTierTip(tierIndex: number, totalTiers: number): string {
+  if (tierIndex === 0) {
+    return 'Top tier gets maximum sun and drains fastest — ideal for strawberries, basil, rosemary, and dwarf tomatoes.';
+  }
+  if (tierIndex === totalTiers - 1) {
+    return 'Bottom tier stays cooler and holds moisture longer — great for lettuce, spinach, cilantro, and trailing vines.';
+  }
+  return 'Middle tiers get balanced light and airflow — great for kale, bush beans, chives, parsley, and radishes.';
+}
+
+export const LevelCarousel: React.FC<LevelCarouselProps> = ({
+  tower,
+  color,
+  activeTierIndex,
+  onTierChange,
+  onSelectPocket,
+}) => {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const prevBtnRef = useRef<HTMLButtonElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+
+  const pendingTargetRef = useRef<number | null>(null);
+  const settledIndexRef = useRef<number>(activeTierIndex);
+  const scrollRafRef = useRef<number | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
+
+  const totalTiers = tower.tiers.length;
+
+  // Scroll to activeTierIndex when changed externally (e.g., clicking tower SVG or switching towers)
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const slide = track.children[activeTierIndex] as HTMLElement | undefined;
+    if (!slide) return;
+
+    const currentNearest = getNearestSlideIndex(track);
+    if (currentNearest !== activeTierIndex) {
+      pendingTargetRef.current = activeTierIndex;
+      const targetLeft = slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2;
+      track.scrollTo({ left: targetLeft });
+    }
+    settledIndexRef.current = activeTierIndex;
+  }, [activeTierIndex, tower.id]);
+
+  function getNearestSlideIndex(track: HTMLDivElement): number {
+    const children = Array.from(track.children) as HTMLElement[];
+    if (children.length === 0) return 0;
+    const trackCenter = track.scrollLeft + track.clientWidth / 2;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      const center = el.offsetLeft + el.offsetWidth / 2;
+      const dist = Math.abs(center - trackCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  function scrollToSlide(targetIdx: number) {
+    const track = trackRef.current;
+    if (!track) return;
+    const clamped = Math.max(0, Math.min(totalTiers - 1, targetIdx));
+    const slide = track.children[clamped] as HTMLElement | undefined;
+    if (!slide) return;
+
+    pendingTargetRef.current = clamped;
+    onTierChange(clamped);
+
+    const targetLeft = slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2;
+    track.scrollTo({ left: targetLeft });
+  }
+
+  function handleSettle() {
+    const track = trackRef.current;
+    if (!track) return;
+    const nearest = getNearestSlideIndex(track);
+
+    if (pendingTargetRef.current !== null && nearest !== pendingTargetRef.current) {
+      // Ignore settle from an earlier scroll before the requested one finishes
+      return;
+    }
+
+    pendingTargetRef.current = null;
+    if (nearest !== settledIndexRef.current) {
+      settledIndexRef.current = nearest;
+      onTierChange(nearest);
+      if (statusRef.current) {
+        statusRef.current.textContent = `Tier ${nearest + 1} of ${totalTiers}`;
+      }
+    }
+  }
+
+  // Attach native scrollend listener when supported
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || !('onscrollend' in window)) return;
+    const onScrollEnd = () => handleSettle();
+    track.addEventListener('scrollend', onScrollEnd);
+    return () => track.removeEventListener('scrollend', onScrollEnd);
+  });
+
+  function handleScroll() {
+    if (pendingTargetRef.current !== null) return;
+    if (scrollRafRef.current !== null) return;
+
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const track = trackRef.current;
+      if (!track) return;
+      const nearest = getNearestSlideIndex(track);
+      if (nearest !== activeTierIndex) {
+        onTierChange(nearest);
+      }
+    });
+
+    if (!('onscrollend' in window)) {
+      if (fallbackTimerRef.current !== null) {
+        globalThis.clearTimeout(fallbackTimerRef.current);
+      }
+      fallbackTimerRef.current = globalThis.setTimeout(handleSettle, 140);
+    }
+  }
+
+  function handlePrev() {
+    if (activeTierIndex <= 0) return;
+    const nextIdx = activeTierIndex - 1;
+    if (nextIdx === 0 && document.activeElement === prevBtnRef.current) {
+      nextBtnRef.current?.focus();
+    }
+    scrollToSlide(nextIdx);
+  }
+
+  function handleNext() {
+    if (activeTierIndex >= totalTiers - 1) return;
+    const nextIdx = activeTierIndex + 1;
+    if (nextIdx === totalTiers - 1 && document.activeElement === nextBtnRef.current) {
+      prevBtnRef.current?.focus();
+    }
+    scrollToSlide(nextIdx);
+  }
+
+  function renderPocketLabel(pocket: PocketSlot) {
+    const plant = getPlantById(pocket.plantId);
+    const name = pocket.customName || plant?.name;
+    const emoji = pocket.customEmoji || plant?.emoji;
+
+    if (!name) {
+      return (
+        <>
+          <Plus size={20} style={{ color: 'var(--text-muted)', marginTop: '0.4rem' }} />
+          <span className="pocket-empty-label">Tap to plant</span>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <span className="pocket-emoji" aria-hidden="true">
+          {emoji || '🌱'}
+        </span>
+        <span className="pocket-plant-name">{name}</span>
+        {pocket.notes && <span className="pocket-note-dot">{pocket.notes}</span>}
+      </>
+    );
+  }
+
+  return (
+    <section
+      className="card carousel-card"
+      aria-roledescription="carousel"
+      aria-label={`${tower.name} levels`}
+    >
+      <div className="carousel">
+        <div className="carousel-top-bar">
+          <div className="carousel-controls">
+            <button
+              ref={prevBtnRef}
+              type="button"
+              className="nav-circle-btn"
+              onClick={handlePrev}
+              disabled={activeTierIndex === 0}
+              aria-label="Previous tier"
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <button
+              ref={nextBtnRef}
+              type="button"
+              className="nav-circle-btn"
+              onClick={handleNext}
+              disabled={activeTierIndex === totalTiers - 1}
+              aria-label="Next tier"
+            >
+              <ChevronRight size={20} />
+            </button>
+          </div>
+
+          <nav className="carousel-markers" aria-label="Choose a tier">
+            {tower.tiers.map((tier, idx) => (
+              <button
+                key={tier.tierNumber}
+                type="button"
+                className="tier-pill-btn"
+                aria-current={idx === activeTierIndex ? 'true' : undefined}
+                aria-label={`Go to Tier ${tier.tierNumber}`}
+                onClick={() => scrollToSlide(idx)}
+              >
+                T{tier.tierNumber}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div
+          ref={trackRef}
+          className="carousel-track"
+          tabIndex={0}
+          role="group"
+          aria-label="Tower tiers — swipe left or right"
+          onScroll={handleScroll}
+        >
+          {tower.tiers.map((tier, idx) => {
+            const plantedCount = tier.pockets.filter((p) => p.plantId !== null || p.customName).length;
+            return (
+              <div
+                key={tier.tierNumber}
+                className="carousel-slide"
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`Tier ${tier.tierNumber} of ${totalTiers}`}
+              >
+                <div className="tier-slide-header">
+                  <h2 className="tier-title">
+                    Tier {tier.tierNumber}
+                    <span className="tier-tag">{getTierSunLabel(idx, totalTiers)}</span>
+                  </h2>
+                  <span className="tier-count">{plantedCount} / 6 pockets planted</span>
+                </div>
+
+                <div
+                  className="planter-ring-stage"
+                  style={
+                    {
+                      '--tower-color': color.hex,
+                      '--tower-text': color.textOnColor === 'dark' ? '#1E2920' : '#FFFFFF',
+                    } as React.CSSProperties
+                  }
+                >
+                  <div className="pocket-ring-grid">
+                    {tier.pockets.map((pocket) => {
+                      const isEmpty = !pocket.plantId && !pocket.customName;
+                      return (
+                        <button
+                          key={pocket.pocketIndex}
+                          type="button"
+                          className={`pocket-card ${isEmpty ? 'empty' : ''}`}
+                          onClick={() => onSelectPocket(idx, pocket.pocketIndex)}
+                          aria-label={`Tier ${tier.tierNumber}, Pocket ${pocket.pocketIndex + 1}: ${
+                            pocket.customName || getPlantById(pocket.plantId)?.name || 'Empty'
+                          }`}
+                        >
+                          <span className="pocket-num">#{pocket.pocketIndex + 1}</span>
+                          {renderPocketLabel(pocket)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="tier-tip-banner">
+                    <Sun size={16} style={{ flexShrink: 0, color: '#C98A1C' }} />
+                    <span>{getTierTip(idx, totalTiers)}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p ref={statusRef} className="visually-hidden" role="status" aria-live="polite" />
+      </div>
+    </section>
+  );
+};
