@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Compass, Plus, Sparkles, Sun } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Plus, Sparkles, Sun } from 'lucide-react';
 import { PocketSlot, Tower, TowerColorPreset } from '../types';
 import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
 import { getHarvestStatus, getPlacementWarning, getTierCompanionNotes } from '../utils/gardenHelpers';
@@ -288,21 +288,6 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                   }
                 >
                   <div className="topdown-ring" aria-label={`Top-down view of Tier ${tier.tierNumber}`}>
-                    {/* Sun/Rotation Compass */}
-                    <div
-                      className="topdown-compass"
-                      style={{ transform: `rotate(${tower.rotationDeg ?? 0}deg)` }}
-                      aria-hidden="true"
-                      title="Tower orientation (rotates 90° when you log a rotation)"
-                    >
-                      <span className="compass-dir compass-n">
-                        <Compass size={11} /> N
-                      </span>
-                      <span className="compass-dir compass-e">E</span>
-                      <span className="compass-dir compass-s">S</span>
-                      <span className="compass-dir compass-w">W</span>
-                    </div>
-
                     {/* Outer planter shell */}
                     <div className="topdown-shell" aria-hidden="true" />
                     {/* Center watering column */}

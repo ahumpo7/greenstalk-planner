@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Droplets, Plus, RotateCw, Settings, Sparkles, Sprout } from 'lucide-react';
+import { Check, ClipboardList, Droplets, Plus, RotateCw, Settings, Sparkles, Sprout } from 'lucide-react';
 import { PocketSlot, SeasonArchive, Tower, TowerModel } from './types';
 import { TOWER_COLORS, resolveTowerColor } from './data/towerColors';
 import {
@@ -14,7 +14,7 @@ import {
   saveSeedChecklist,
   saveTowers,
 } from './utils/storage';
-import { formatRelativeDay } from './utils/gardenHelpers';
+import { formatRelativeDay, isTodayIso } from './utils/gardenHelpers';
 import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
@@ -242,43 +242,76 @@ export const App: React.FC = () => {
           />
 
           <div className="care-bar" role="group" aria-label="Tower care log">
-            <button
-              type="button"
-              className="care-btn"
-              onClick={() =>
-                updateActiveTower((t) => ({ ...t, lastWatered: new Date().toISOString() }))
-              }
-            >
-              <Droplets size={15} style={{ color: '#2F7A78' }} />
-              <span className="care-label">Watered</span>
-              <span className="care-sub">{formatRelativeDay(activeTower.lastWatered)}</span>
-            </button>
-            <button
-              type="button"
-              className="care-btn"
-              onClick={() =>
-                updateActiveTower((t) => ({ ...t, lastFertilized: new Date().toISOString() }))
-              }
-            >
-              <Sparkles size={15} style={{ color: '#6B7B47' }} />
-              <span className="care-label">Fed</span>
-              <span className="care-sub">{formatRelativeDay(activeTower.lastFertilized)}</span>
-            </button>
-            <button
-              type="button"
-              className="care-btn"
-              onClick={() =>
-                updateActiveTower((t) => ({
-                  ...t,
-                  lastRotated: new Date().toISOString(),
-                  rotationDeg: ((t.rotationDeg ?? 0) + 90) % 360,
-                }))
-              }
-            >
-              <RotateCw size={15} style={{ color: '#C25E3E' }} />
-              <span className="care-label">Rotate 90°</span>
-              <span className="care-sub">{formatRelativeDay(activeTower.lastRotated)}</span>
-            </button>
+            {(() => {
+              const wateredToday = isTodayIso(activeTower.lastWatered);
+              const fedToday = isTodayIso(activeTower.lastFertilized);
+              const rotatedToday = isTodayIso(activeTower.lastRotated);
+              return (
+                <>
+                  <button
+                    type="button"
+                    className={`care-btn ${wateredToday ? 'done-today' : ''}`}
+                    aria-pressed={wateredToday}
+                    onClick={() =>
+                      updateActiveTower((t) => ({
+                        ...t,
+                        lastWatered: wateredToday ? undefined : new Date().toISOString(),
+                      }))
+                    }
+                    title={wateredToday ? 'Tap to clear today’s watering log' : 'Log watered today'}
+                  >
+                    {wateredToday ? (
+                      <Check size={15} style={{ color: '#2D5A3C' }} />
+                    ) : (
+                      <Droplets size={15} style={{ color: '#2F7A78' }} />
+                    )}
+                    <span className="care-label">{wateredToday ? 'Watered ✓' : 'Watered'}</span>
+                    <span className="care-sub">{formatRelativeDay(activeTower.lastWatered)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`care-btn ${fedToday ? 'done-today' : ''}`}
+                    aria-pressed={fedToday}
+                    onClick={() =>
+                      updateActiveTower((t) => ({
+                        ...t,
+                        lastFertilized: fedToday ? undefined : new Date().toISOString(),
+                      }))
+                    }
+                    title={fedToday ? 'Tap to clear today’s feeding log' : 'Log fertilized today'}
+                  >
+                    {fedToday ? (
+                      <Check size={15} style={{ color: '#2D5A3C' }} />
+                    ) : (
+                      <Sparkles size={15} style={{ color: '#6B7B47' }} />
+                    )}
+                    <span className="care-label">{fedToday ? 'Fed ✓' : 'Fed'}</span>
+                    <span className="care-sub">{formatRelativeDay(activeTower.lastFertilized)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`care-btn ${rotatedToday ? 'done-today' : ''}`}
+                    aria-pressed={rotatedToday}
+                    onClick={() =>
+                      updateActiveTower((t) => ({
+                        ...t,
+                        lastRotated: rotatedToday ? undefined : new Date().toISOString(),
+                        rotationDeg: ((t.rotationDeg ?? 0) + 90) % 360,
+                      }))
+                    }
+                    title="Log 90° tower rotation"
+                  >
+                    {rotatedToday ? (
+                      <Check size={15} style={{ color: '#2D5A3C' }} />
+                    ) : (
+                      <RotateCw size={15} style={{ color: '#C25E3E' }} />
+                    )}
+                    <span className="care-label">{rotatedToday ? 'Rotated ✓' : 'Rotate 90°'}</span>
+                    <span className="care-sub">{formatRelativeDay(activeTower.lastRotated)}</span>
+                  </button>
+                </>
+              );
+            })()}
           </div>
 
           <div className="field-group">

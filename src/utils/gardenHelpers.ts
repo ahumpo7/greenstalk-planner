@@ -46,16 +46,31 @@ export function getHarvestStatus(pocket: PocketSlot): HarvestStatus | null {
   };
 }
 
-export function formatRelativeDay(iso?: string): string {
-  if (!iso) return 'Never';
+export function isTodayIso(iso?: string): boolean {
+  if (!iso) return false;
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Never';
+  if (Number.isNaN(d.getTime())) return false;
+  const now = new Date();
+  return (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  );
+}
+
+export function formatRelativeDay(iso?: string): string {
+  if (!iso) return 'Tap to log';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Tap to log';
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const diff = Math.floor((today.getTime() - target.getTime()) / 86400000);
-  if (diff <= 0) return 'Today';
-  if (diff === 1) return '1d ago';
+  if (diff <= 0) {
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return `Today · ${time}`;
+  }
+  if (diff === 1) return 'Yesterday';
   return `${diff}d ago`;
 }
 

@@ -893,6 +893,12 @@ dialog::backdrop {
   transform: scale(0.97);
 }
 
+.care-btn.done-today {
+  background: #edf5ef;
+  border-color: #9dc4a5;
+  color: #1f402a;
+}
+
 .care-label {
   font-size: 0.76rem;
   font-weight: 700;
@@ -903,52 +909,7 @@ dialog::backdrop {
   color: var(--text-muted);
 }
 
-/* Top-down Sun Compass & Pocket Badges */
-.topdown-compass {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  transition: transform 0.35s ease;
-  z-index: 1;
-}
-
-.compass-dir {
-  position: absolute;
-  font-size: 0.66rem;
-  font-weight: 800;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 1px 5px;
-  border-radius: 999px;
-}
-
-.compass-n {
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--accent);
-}
-
-.compass-s {
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.compass-e {
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.compass-w {
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
+/* Pocket Badges */
 
 .pocket-harvest-pill {
   font-size: 0.64rem;
