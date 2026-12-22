@@ -7,6 +7,7 @@ import { encodePlanToHash } from '../utils/storage';
 import {
   DEFAULT_GOOGLE_CLIENT_ID,
   createGreenStalkSpreadsheet,
+  pullTowersFromGoogleSheet,
   requestGoogleAccessToken,
   syncTowersToGoogleSheet,
 } from '../utils/googleSheetsApi';
@@ -432,6 +433,51 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                   >
                     <RefreshCw size={14} />
                     <span>{syncingNow ? 'Syncing...' : 'Sync Now'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={syncingNow}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    onClick={async () => {
+                      setSyncingNow(true);
+                      setSheetStatus(null);
+                      try {
+                        let token = googleAccessToken;
+                        let pulled: Tower[];
+                        try {
+                          pulled = await pullTowersFromGoogleSheet(token, linkedSheet.spreadsheetId);
+                        } catch {
+                          token = await requestGoogleAccessToken(effectiveClientId);
+                          pulled = await pullTowersFromGoogleSheet(token, linkedSheet.spreadsheetId);
+                          onSaveGoogleConfig({ accessToken: token });
+                        }
+                        if (pulled.length === 0) {
+                          setSheetStatus({ text: 'No tower rows found in your Google Sheet.', tone: 'error' });
+                          return;
+                        }
+                        if (
+                          !window.confirm(
+                            `Replace your current plan with ${pulled.length} ${pulled.length === 1 ? 'tower' : 'towers'} from Google Sheets?`
+                          )
+                        ) {
+                          return;
+                        }
+                        onImportTowers(pulled);
+                        setSheetStatus({ text: 'Pulled latest plan from Google Sheet!', tone: 'ok' });
+                      } catch (err) {
+                        setSheetStatus({
+                          text: err instanceof Error ? err.message : 'Failed to pull from Sheet.',
+                          tone: 'error',
+                        });
+                      } finally {
+                        setSyncingNow(false);
+                      }
+                    }}
+                  >
+                    <Download size={14} />
+                    <span>Pull from Sheet</span>
                   </button>
 
                   <a

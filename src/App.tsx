@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Check, ClipboardList, Droplets, Plus, RotateCw, Settings, Sparkles, Sprout } from 'lucide-react';
 import { PocketSlot, SeasonArchive, Tower, TowerModel } from './types';
 import { TOWER_COLORS, resolveTowerColor } from './data/towerColors';
@@ -16,11 +16,17 @@ import {
 } from './utils/storage';
 import { formatRelativeDay, isTodayIso } from './utils/gardenHelpers';
 import { GoogleSheetsApiError, syncTowersToGoogleSheet } from './utils/googleSheetsApi';
-import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
 import { TowerModalDialog } from './components/TowerModalDialog';
 import { GardenToolsDialog } from './components/GardenToolsDialog';
+
+const Tower3DView = lazy(() =>
+  import('./components/Tower3DView').then((m) => ({ default: m.Tower3DView }))
+);
+
+const STORAGE_FULL_MSG =
+  'Browser storage is full — latest changes could not be saved locally. Remove some pocket photos or export a JSON backup in Tools.';
 
 export const App: React.FC = () => {
   const [towers, setTowers] = useState<Tower[]>(() => {
@@ -35,6 +41,7 @@ export const App: React.FC = () => {
   const [activeTierIndex, setActiveTierIndex] = useState(0);
   const [seasons, setSeasons] = useState<SeasonArchive[]>(() => loadSeasons());
   const [seedChecks, setSeedChecks] = useState<Record<string, boolean>>(() => loadSeedChecklist());
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
 
   const [editingPocket, setEditingPocket] = useState<{
     tierIndex: number;
@@ -66,7 +73,11 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
-    saveTowers(towers);
+    if (!saveTowers(towers)) {
+      setStorageWarning(STORAGE_FULL_MSG);
+    } else {
+      setStorageWarning(null);
+    }
     if (autoSyncSheet && googleAccessToken && linkedSheet) {
       const timer = globalThis.setTimeout(() => {
         syncTowersToGoogleSheet(
@@ -90,11 +101,15 @@ export const App: React.FC = () => {
   }, [towers, autoSyncSheet, googleAccessToken, linkedSheet]);
 
   useEffect(() => {
-    saveSeasons(seasons);
+    if (!saveSeasons(seasons)) {
+      setStorageWarning(STORAGE_FULL_MSG);
+    }
   }, [seasons]);
 
   useEffect(() => {
-    saveSeedChecklist(seedChecks);
+    if (!saveSeedChecklist(seedChecks)) {
+      setStorageWarning(STORAGE_FULL_MSG);
+    }
   }, [seedChecks]);
 
   const activeTower = useMemo(
@@ -262,6 +277,36 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      {storageWarning && (
+        <div
+          role="alert"
+          style={{
+            margin: '0.75rem auto 0',
+            width: 'min(100% - 1.5rem, 1120px)',
+            padding: '0.65rem 0.9rem',
+            borderRadius: 'var(--radius-sm)',
+            background: '#fdf2ee',
+            border: '1px solid #e7bfb1',
+            color: '#7f2f19',
+            fontSize: '0.84rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+          }}
+        >
+          <span>{storageWarning}</span>
+          <button
+            type="button"
+            className="btn"
+            style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.76rem' }}
+            onClick={() => setStorageWarning(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <main className="app-main">
         <aside className="card tower-overview-card" aria-label="Tower overview and color">
           <div className="tower-meta-header">
@@ -273,15 +318,34 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <Tower3DView
-            tower={activeTower}
-            color={activeColor}
-            activeTierIndex={activeTierIndex}
-            onSelectTier={setActiveTierIndex}
-            onSelectPocket={(tierIdx, pocketIdx) =>
-              setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })
+          <Suspense
+            fallback={
+              <div className="tower-3d-wrap">
+                <div
+                  className="tower-3d-canvas"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--text-muted)',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  Loading 3D tower…
+                </div>
+              </div>
             }
-          />
+          >
+            <Tower3DView
+              tower={activeTower}
+              color={activeColor}
+              activeTierIndex={activeTierIndex}
+              onSelectTier={setActiveTierIndex}
+              onSelectPocket={(tierIdx, pocketIdx) =>
+                setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })
+              }
+            />
+          </Suspense>
 
           <div className="care-bar" role="group" aria-label="Tower care log">
             {(() => {
