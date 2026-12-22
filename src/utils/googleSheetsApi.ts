@@ -105,7 +105,7 @@ async function sheetsFetch(url: string, accessToken: string, init: RequestInit =
 
 export async function createGreenStalkSpreadsheet(
   accessToken: string,
-  title = 'GreenStalk Tower Plan'
+  title = 'TierGrow Tower Plan'
 ): Promise<{ spreadsheetId: string; sheetId: number; spreadsheetUrl: string }> {
   const data = await sheetsFetch('https://sheets.googleapis.com/v4/spreadsheets', accessToken, {
     method: 'POST',
@@ -114,6 +114,7 @@ export async function createGreenStalkSpreadsheet(
       sheets: [
         {
           properties: {
+            // Kept as 'GreenStalk Plan' so already-linked user spreadsheets continue syncing cleanly.
             title: 'GreenStalk Plan',
             gridProperties: { frozenRowCount: 1 },
           },

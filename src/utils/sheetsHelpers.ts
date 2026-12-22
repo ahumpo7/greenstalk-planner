@@ -274,7 +274,7 @@ export function parseRowsToTowers(rows: string[][]): Tower[] {
     const cols = rows[r];
     if (!cols || cols.every((c) => !c?.trim())) continue;
 
-    const tName = (cols[iTower] || 'My GreenStalk').trim();
+    const tName = (cols[iTower] || 'My Tower').trim();
     const tierNum = Math.max(1, Math.min(7, parseInt(cols[iTier] || '1', 10) || 1));
     const pocketNum = Math.max(1, Math.min(6, parseInt(cols[iPocket] || '1', 10) || 1));
 

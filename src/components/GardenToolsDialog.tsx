@@ -109,7 +109,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `greenstalk-calendar-${new Date().toISOString().slice(0, 10)}.ics`;
+    a.download = `tiergrow-calendar-${new Date().toISOString().slice(0, 10)}.ics`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -125,7 +125,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `greenstalk-plan-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `tiergrow-plan-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -673,7 +673,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `greenstalk-sheets-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.download = `tiergrow-sheets-${new Date().toISOString().slice(0, 10)}.csv`;
                 a.click();
                 URL.revokeObjectURL(url);
               }}

@@ -85,7 +85,7 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
     <AppDialog
       open={open}
       titleId="tower-modal-title"
-      title={mode === 'create' ? 'Add GreenStalk Tower' : 'Tower Settings'}
+      title={mode === 'create' ? 'Add Vertical Tower' : 'Tower Settings'}
       onClose={onClose}
       footer={
         <>
@@ -113,7 +113,7 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
             className="btn primary"
             onClick={() =>
               onSubmit({
-                name: name.trim() || 'My GreenStalk',
+                name: name.trim() || 'My Tower',
                 model,
                 colorId,
                 customColor: colorId === 'custom' ? customColor : undefined,

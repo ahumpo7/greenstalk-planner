@@ -24,10 +24,10 @@ export function buildGardenIcs(towers: Tower[], settings: GardenSettings): strin
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//GreenStalk Tower Planner//EN',
+    'PRODID:-//TierGrow//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:GreenStalk Garden Schedule',
+    'X-WR-CALNAME:TierGrow Garden Schedule',
   ];
 
   // Upcoming harvest events
@@ -35,7 +35,7 @@ export function buildGardenIcs(towers: Tower[], settings: GardenSettings): strin
   for (const h of harvests) {
     const start = formatIcsDate(h.expectedDate);
     const end = formatIcsDate(addDays(h.expectedDate, 1));
-    const uid = `harvest-${h.towerId}-t${h.tierNumber}-p${h.pocketNumber}-${start}@greenstalk-planner`;
+    const uid = `harvest-${h.towerId}-t${h.tierNumber}-p${h.pocketNumber}-${start}@tiergrow.garden`;
     lines.push(
       'BEGIN:VEVENT',
       `UID:${uid}`,
@@ -70,12 +70,12 @@ export function buildGardenIcs(towers: Tower[], settings: GardenSettings): strin
       const end = formatIcsDate(addDays(dueDate, 1));
       lines.push(
         'BEGIN:VEVENT',
-        `UID:care-${task.key}-${tower.id}-${start}@greenstalk-planner`,
+        `UID:care-${task.key}-${tower.id}-${start}@tiergrow.garden`,
         `DTSTAMP:${stamp}`,
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
         `SUMMARY:${escapeIcsText(`${task.label} ${tower.name}`)}`,
-        `DESCRIPTION:${escapeIcsText(`GreenStalk care reminder (every ${task.everyDays}d)`)}`,
+        `DESCRIPTION:${escapeIcsText(`TierGrow care reminder (every ${task.everyDays}d)`)}`,
         'END:VEVENT'
       );
     }

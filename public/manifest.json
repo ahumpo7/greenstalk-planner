@@ -1,7 +1,7 @@
 {
-  "name": "GreenStalk Tower Planner",
-  "short_name": "GreenStalk",
-  "description": "Interactive planner for GreenStalk vertical gardening towers.",
+  "name": "TierGrow — Vertical Garden Planner",
+  "short_name": "TierGrow",
+  "description": "Interactive vertical garden tower planner. Unofficial companion compatible with GreenStalk® planters.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#F6F5F0",
