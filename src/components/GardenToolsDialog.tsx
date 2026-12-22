@@ -338,7 +338,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                           height: 22,
                           borderRadius: 6,
                           border: '1.5px solid var(--accent)',
-                          background: checked ? 'var(--accent)' : '#fff',
+                          background: checked ? 'var(--accent)' : 'var(--surface)',
                           color: '#fff',
                           display: 'grid',
                           placeItems: 'center',
@@ -375,21 +375,9 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
       {tab === 'sheets' && (
         <div className="field-group" style={{ gap: '0.75rem' }}>
           {/* Google OAuth + Sheets API Sync */}
-          <div
-            style={{
-              padding: '0.8rem',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid #c3dec9',
-              background: '#edf5ef',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.6rem',
-            }}
-          >
+          <div className="sheets-sync-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-              <span className="field-label" style={{ color: '#1f402a' }}>
-                Direct Google Sheets Sync
-              </span>
+              <span className="field-label">Direct Google Sheets Sync</span>
               {!DEFAULT_GOOGLE_CLIENT_ID && (
                 <button
                   type="button"
@@ -404,7 +392,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
             </div>
 
             {!DEFAULT_GOOGLE_CLIENT_ID && (showOAuthSetup || !effectiveClientId) && (
-              <div style={{ fontSize: '0.77rem', color: '#1f402a', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <div style={{ fontSize: '0.77rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div>
                   To enable 1-click <strong>Connect Google Account</strong> for everyone:
                   <br />
@@ -506,7 +494,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     Disconnect
                   </button>
                 </div>
-                <span style={{ fontSize: '0.75rem', color: '#3b5743' }}>
+                <span className="sheets-sync-note">
                   Your sheet is still linked. Reconnect with Google to push new updates.
                 </span>
               </div>
@@ -780,8 +768,9 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
 
           {(sheetStatus || sheetSyncError) && (
             <p
+              className={sheetStatus?.tone === 'ok' ? 'sheet-status-ok' : undefined}
               style={{
-                color: sheetStatus?.tone === 'ok' ? '#1f402a' : 'var(--danger)',
+                color: sheetStatus?.tone === 'ok' ? undefined : 'var(--danger)',
                 fontSize: '0.82rem',
                 margin: 0,
               }}
