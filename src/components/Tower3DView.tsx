@@ -34,10 +34,14 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
   const onSelectPocketRef = useRef(onSelectPocket);
   onSelectPocketRef.current = onSelectPocket;
 
-  const rotationRef = useRef(0.45);
+  const rotationRef = useRef(0.45 + ((tower.rotationDeg ?? 0) * Math.PI) / 180);
   const velocityRef = useRef(0);
   const activeTierRef = useRef(activeTierIndex);
   activeTierRef.current = activeTierIndex;
+
+  useEffect(() => {
+    rotationRef.current = 0.45 + ((tower.rotationDeg ?? 0) * Math.PI) / 180;
+  }, [tower.id, tower.rotationDeg]);
 
   const tierRingsRef = useRef<THREE.Mesh[]>([]);
 

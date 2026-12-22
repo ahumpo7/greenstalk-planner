@@ -57,7 +57,7 @@ export const TowerStackVisual: React.FC<TowerStackVisualProps> = ({
               style={{ cursor: 'pointer' }}
               role="button"
               tabIndex={0}
-              aria-label={`Jump to Tier ${tier.tierNumber} (${tierColor.name}, ${plantedCount} of 6 planted)`}
+              aria-label={`Jump to Tier ${tier.tierNumber}${tier.label ? ` — ${tier.label}` : ''} (${tierColor.name}, ${plantedCount} of 6 planted)`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();

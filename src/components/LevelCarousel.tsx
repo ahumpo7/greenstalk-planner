@@ -1,17 +1,44 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Plus, Sparkles, Sun } from 'lucide-react';
-import { PocketSlot, Tower, TowerColorPreset } from '../types';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RefreshCw,
+  Snowflake,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
+import { GardenSettings, PocketSlot, SeasonArchive, Tower, TowerColorPreset } from '../types';
 import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
 import { TOWER_COLORS, resolveTierColor } from '../data/towerColors';
-import { getHarvestStatus, getPlacementWarning, getTierCompanionNotes } from '../utils/gardenHelpers';
+import {
+  getCropRotationNotes,
+  getFrostAdvice,
+  getHarvestStatus,
+  getPlacementWarning,
+  getTierCompanionNotes,
+} from '../utils/gardenHelpers';
 
 interface LevelCarouselProps {
   tower: Tower;
   color: TowerColorPreset;
   activeTierIndex: number;
+  seasons: SeasonArchive[];
+  settings: GardenSettings;
+  swapMode: boolean;
+  swapSource: { tierIndex: number; pocketIndex: number } | null;
+  quickPlantActive: boolean;
   onTierChange: (index: number) => void;
   onSelectPocket: (tierIndex: number, pocketIndex: number) => void;
   onTierColorChange: (tierIndex: number, colorId: string | undefined, customColor?: string) => void;
+  onTierLabelChange: (tierIndex: number, label: string) => void;
+  onMoveTier: (tierIndex: number, direction: -1 | 1) => void;
+  onToggleSwapMode: () => void;
 }
 
 function getTierSunLabel(tierIndex: number, totalTiers: number): string {
@@ -34,9 +61,17 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
   tower,
   color,
   activeTierIndex,
+  seasons,
+  settings,
+  swapMode,
+  swapSource,
+  quickPlantActive,
   onTierChange,
   onSelectPocket,
   onTierColorChange,
+  onTierLabelChange,
+  onMoveTier,
+  onToggleSwapMode,
 }) => {
   const trackRef = useRef<HTMLDivElement>(null);
   const prevBtnRef = useRef<HTMLButtonElement>(null);
@@ -186,7 +221,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
 
     return (
       <>
-        {pocket.photoDataUrl && (
+        {(pocket.photoDataUrl || pocket.photoId) && (
           <span className="pocket-photo-badge" title="Has growth photo" aria-hidden="true">
             <Camera size={10} />
           </span>
@@ -246,7 +281,8 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                   type="button"
                   className="tier-pill-btn"
                   aria-current={idx === activeTierIndex ? 'true' : undefined}
-                  aria-label={`Go to Tier ${tier.tierNumber} (${tierColor.name})`}
+                  aria-label={`Go to Tier ${tier.tierNumber}${tier.label ? ` — ${tier.label}` : ''} (${tierColor.name})`}
+                  title={tier.label ? `Tier ${tier.tierNumber}: ${tier.label}` : `Tier ${tier.tierNumber}`}
                   onClick={() => scrollToSlide(idx)}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
@@ -291,9 +327,57 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                 <div className="tier-slide-header">
                   <h2 className="tier-title">
                     Tier {tier.tierNumber}
+                    {tier.label && (
+                      <span style={{ fontWeight: 600, color: 'var(--accent)', marginLeft: 6 }}>
+                        · {tier.label}
+                      </span>
+                    )}
                     <span className="tier-tag">{getTierSunLabel(idx, totalTiers)}</span>
                   </h2>
                   <span className="tier-count">{plantedCount} / 6 pockets planted</span>
+                </div>
+
+                <div className="tier-action-row" style={{ marginBottom: '0.5rem' }}>
+                  <input
+                    type="text"
+                    className="tier-label-input"
+                    aria-label={`Custom label for Tier ${tier.tierNumber}`}
+                    placeholder="Add tier label (e.g. Salad Bar)"
+                    value={tier.label ?? ''}
+                    onChange={(e) => onTierLabelChange(idx, e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="tier-mini-btn"
+                    disabled={idx === 0}
+                    onClick={() => onMoveTier(idx, -1)}
+                    aria-label={`Move Tier ${tier.tierNumber} up`}
+                    title="Move tier up"
+                  >
+                    <ArrowUp size={13} />
+                    <span>Up</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tier-mini-btn"
+                    disabled={idx === totalTiers - 1}
+                    onClick={() => onMoveTier(idx, 1)}
+                    aria-label={`Move Tier ${tier.tierNumber} down`}
+                    title="Move tier down"
+                  >
+                    <ArrowDown size={13} />
+                    <span>Down</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tier-mini-btn"
+                    aria-pressed={swapMode}
+                    onClick={onToggleSwapMode}
+                    title="Swap any two pockets"
+                  >
+                    <ArrowLeftRight size={13} />
+                    <span>{swapMode ? 'Swapping…' : 'Swap'}</span>
+                  </button>
                 </div>
 
                 <div
@@ -314,12 +398,16 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                     <div className="topdown-center-hub" aria-hidden="true">
                       <span className="topdown-hub-tier">Tier {tier.tierNumber}</span>
                       <span className="topdown-hub-sub">
-                        {idx % 2 === 1 ? '30° offset' : 'Top-down'}
+                        {tier.label || (idx % 2 === 1 ? '30° offset' : 'Top-down')}
                       </span>
                     </div>
 
                     {tier.pockets.map((pocket, pIdx) => {
                       const isEmpty = !pocket.plantId && !pocket.customName;
+                      const isSwapSource =
+                        swapMode &&
+                        swapSource?.tierIndex === idx &&
+                        swapSource?.pocketIndex === pocket.pocketIndex;
                       // Stagger alternating tiers by 30° just like a real GreenStalk tower
                       const angleDeg = -90 + pIdx * 60 + (idx % 2) * 30;
                       const angleRad = (angleDeg * Math.PI) / 180;
@@ -331,15 +419,18 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                         <button
                           key={pocket.pocketIndex}
                           type="button"
-                          className={`topdown-pocket ${isEmpty ? 'empty' : ''}`}
+                          className={`topdown-pocket ${isEmpty ? 'empty' : ''} ${
+                            isSwapSource ? 'swap-source' : ''
+                          }`}
                           style={{
                             left: `${leftPct}%`,
                             top: `${topPct}%`,
+                            cursor: quickPlantActive || swapMode ? 'crosshair' : undefined,
                           }}
                           onClick={() => onSelectPocket(idx, pocket.pocketIndex)}
                           aria-label={`Tier ${tier.tierNumber}, Pocket ${pocket.pocketIndex + 1}: ${
                             getPocketDisplayName(pocket) || 'Empty'
-                          }`}
+                          }${isSwapSource ? ' (selected to swap)' : ''}`}
                         >
                           <span className="pocket-num">#{pocket.pocketIndex + 1}</span>
                           {renderPocketLabel(pocket)}
@@ -409,20 +500,37 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
 
                   {(() => {
                     const companionNotes = getTierCompanionNotes(tier);
+                    const rotationNotes = getCropRotationNotes(tower.name, tier, seasons);
                     const warnings = tier.pockets
                       .map((p) => getPlacementWarning(getPlantById(p.plantId), idx, totalTiers))
                       .filter(Boolean) as string[];
+                    const frostNotes = tier.pockets
+                      .map((p) => getFrostAdvice(getPlantById(p.plantId), settings))
+                      .filter(Boolean) as string[];
                     const uniqueWarnings = Array.from(new Set(warnings));
+                    const uniqueFrost = Array.from(new Set(frostNotes));
                     return (
                       <>
                         {companionNotes.slice(0, 2).map((note, i) => (
-                          <div key={i} className="tier-tip-banner" style={{ background: '#edf5ef', borderColor: '#c3dec9' }}>
+                          <div key={`c-${i}`} className="tier-tip-banner" style={{ background: '#edf5ef', borderColor: '#c3dec9' }}>
                             <Sparkles size={15} style={{ flexShrink: 0, color: '#2D5A3C' }} />
                             <span>{note}</span>
                           </div>
                         ))}
+                        {rotationNotes.slice(0, 1).map((note, i) => (
+                          <div key={`r-${i}`} className="tier-tip-banner" style={{ background: '#eef3f9', borderColor: '#c3d3e8' }}>
+                            <RefreshCw size={15} style={{ flexShrink: 0, color: '#3B608C' }} />
+                            <span>{note}</span>
+                          </div>
+                        ))}
+                        {uniqueFrost.slice(0, 1).map((note, i) => (
+                          <div key={`f-${i}`} className="tier-tip-banner" style={{ background: '#eef7fb', borderColor: '#bddbe8' }}>
+                            <Snowflake size={15} style={{ flexShrink: 0, color: '#2B6E8C' }} />
+                            <span>{note}</span>
+                          </div>
+                        ))}
                         {uniqueWarnings.slice(0, 1).map((warn, i) => (
-                          <div key={i} className="tier-tip-banner" style={{ background: '#fff8e8', borderColor: '#edd498' }}>
+                          <div key={`w-${i}`} className="tier-tip-banner" style={{ background: '#fff8e8', borderColor: '#edd498' }}>
                             <AlertTriangle size={15} style={{ flexShrink: 0, color: '#B8760A' }} />
                             <span>{warn}</span>
                           </div>

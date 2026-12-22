@@ -1,4 +1,4 @@
-import { PlantDefinition, PocketSlot, Tower, TowerTier } from '../types';
+import { GardenSettings, PlantDefinition, PocketSlot, SeasonArchive, Tower, TowerTier } from '../types';
 import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
 
 export interface HarvestStatus {
@@ -187,4 +187,160 @@ export async function compressImageFile(file: File, maxDim = 480): Promise<strin
     };
     reader.readAsDataURL(file);
   });
+}
+
+export function isCareOverdue(iso: string | undefined, intervalDays: number): boolean {
+  if (intervalDays <= 0) return false;
+  if (!iso) return false; // Never logged yet — keep button neutral until first log
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.floor((today.getTime() - target.getTime()) / 86400000);
+  return diffDays >= intervalDays;
+}
+
+export interface UpcomingHarvestItem {
+  towerId: string;
+  towerName: string;
+  tierNumber: number;
+  pocketNumber: number;
+  plantName: string;
+  emoji: string;
+  expectedDate: Date;
+  status: HarvestStatus;
+}
+
+export function getUpcomingHarvests(towers: Tower[]): UpcomingHarvestItem[] {
+  const items: UpcomingHarvestItem[] = [];
+  for (const tower of towers) {
+    for (const tier of tower.tiers) {
+      for (const pocket of tier.pockets) {
+        const plantName = getPocketDisplayName(pocket);
+        if (!plantName || !pocket.plantedDate) continue;
+        const status = getHarvestStatus(pocket);
+        if (!status) continue;
+        const planted = new Date(`${pocket.plantedDate}T00:00:00`);
+        const expectedDate = new Date(
+          planted.getFullYear(),
+          planted.getMonth(),
+          planted.getDate() + status.targetDays
+        );
+        const plant = getPlantById(pocket.plantId);
+        items.push({
+          towerId: tower.id,
+          towerName: tower.name,
+          tierNumber: tier.tierNumber,
+          pocketNumber: pocket.pocketIndex + 1,
+          plantName,
+          emoji: pocket.customEmoji || plant?.emoji || '🌱',
+          expectedDate,
+          status,
+        });
+      }
+    }
+  }
+  return items.sort((a, b) => a.status.remainingDays - b.status.remainingDays || a.plantName.localeCompare(b.plantName));
+}
+
+const COOL_SEASON_IDS = new Set([
+  'lettuce',
+  'romaine',
+  'spinach',
+  'kale',
+  'arugula',
+  'chard',
+  'bok-choy',
+  'radish',
+  'green-onion',
+  'carrot',
+  'beet',
+  'sugar-peas',
+  'cilantro',
+  'parsley',
+  'viola',
+]);
+
+const WARM_SEASON_IDS = new Set([
+  'cherry-tomato',
+  'jalapeno',
+  'bell-pepper',
+  'cucumber',
+  'basil',
+  'bush-beans',
+  'marigold',
+  'nasturtium',
+  'petunia',
+]);
+
+export function getFrostAdvice(
+  plant: PlantDefinition | undefined,
+  settings: GardenSettings,
+  referenceDate: Date = new Date()
+): string | null {
+  if (!plant) return null;
+  const lastSpring = settings.lastSpringFrost ? new Date(`${settings.lastSpringFrost}T00:00:00`) : null;
+  const firstFall = settings.firstFallFrost ? new Date(`${settings.firstFallFrost}T00:00:00`) : null;
+  if ((!lastSpring || Number.isNaN(lastSpring.getTime())) && (!firstFall || Number.isNaN(firstFall.getTime()))) {
+    return null;
+  }
+
+  const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const formatShort = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+  if (WARM_SEASON_IDS.has(plant.id)) {
+    if (lastSpring && !Number.isNaN(lastSpring.getTime())) {
+      const daysUntilSpring = Math.ceil((lastSpring.getTime() - today.getTime()) / 86400000);
+      if (daysUntilSpring > 0) {
+        return `Warm-season crop — wait until after last frost (${formatShort(lastSpring)}, ${daysUntilSpring}d) or start indoors now.`;
+      }
+    }
+    if (firstFall && !Number.isNaN(firstFall.getTime())) {
+      const daysUntilFall = Math.ceil((firstFall.getTime() - today.getTime()) / 86400000);
+      if (daysUntilFall > 0 && daysUntilFall <= 45) {
+        return `First fall frost (${formatShort(firstFall)}) is ${daysUntilFall}d away — harvest warm crops before freezing temps.`;
+      }
+    }
+  } else if (COOL_SEASON_IDS.has(plant.id)) {
+    if (lastSpring && !Number.isNaN(lastSpring.getTime())) {
+      const earliestOutdoor = new Date(lastSpring.getFullYear(), lastSpring.getMonth(), lastSpring.getDate() - 28);
+      if (today >= earliestOutdoor && today <= lastSpring) {
+        return `Cool-season crop — great time to plant outside ahead of last frost (${formatShort(lastSpring)})!`;
+      }
+    }
+    if (firstFall && !Number.isNaN(firstFall.getTime())) {
+      const daysUntilFall = Math.ceil((firstFall.getTime() - today.getTime()) / 86400000);
+      if (daysUntilFall > 30 && daysUntilFall <= 90) {
+        return `Great window for fall succession planting before frost (${formatShort(firstFall)}).`;
+      }
+    }
+  }
+  return null;
+}
+
+export function getCropRotationNotes(
+  towerName: string,
+  tier: TowerTier,
+  seasons: SeasonArchive[]
+): string[] {
+  if (seasons.length === 0) return [];
+  const latestSeason = seasons[0];
+  const prevTower =
+    latestSeason.towers.find((t) => t.name.toLowerCase() === towerName.toLowerCase()) ??
+    latestSeason.towers[0];
+  const prevTier = prevTower?.tiers.find((t) => t.tierNumber === tier.tierNumber);
+  if (!prevTier) return [];
+
+  const prevPlantIds = new Set(prevTier.pockets.map((p) => p.plantId).filter(Boolean) as string[]);
+  const currentPlantIds = new Set(tier.pockets.map((p) => p.plantId).filter(Boolean) as string[]);
+  const repeated = Array.from(currentPlantIds)
+    .filter((id) => prevPlantIds.has(id))
+    .map((id) => getPlantById(id)?.name)
+    .filter(Boolean) as string[];
+
+  if (repeated.length === 0) return [];
+  return [
+    `Rotation tip: ${repeated.join(', ')} grew in Tier ${tier.tierNumber} during "${latestSeason.name}" — consider rotating tiers.`,
+  ];
 }

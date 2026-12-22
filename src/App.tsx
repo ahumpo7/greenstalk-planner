@@ -1,25 +1,46 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Check, ClipboardList, Droplets, Plus, RotateCw, Settings, Sparkles, Sprout } from 'lucide-react';
-import { PocketSlot, SeasonArchive, Tower, TowerModel } from './types';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ClipboardList,
+  Droplets,
+  Moon,
+  Plus,
+  RotateCw,
+  Settings,
+  Sparkles,
+  Sprout,
+  Sun,
+  Undo2,
+} from 'lucide-react';
+import { GardenSettings, PocketSlot, SeasonArchive, ThemePreference, Tower, TowerModel } from './types';
 import { TOWER_COLORS, resolveTowerColor } from './data/towerColors';
+import { getPlantById, getPocketDisplayName } from './data/plants';
+import { TOWER_TEMPLATES, buildTiersFromTemplate } from './data/templates';
 import {
   TOWER_MODELS,
   createEmptyTiers,
   createTower,
   decodePlanFromHash,
+  duplicateTower,
+  loadGardenSettings,
   loadSeasons,
   loadSeedChecklist,
+  loadThemePreference,
   loadTowers,
+  saveGardenSettings,
   saveSeasons,
   saveSeedChecklist,
+  saveThemePreference,
   saveTowers,
 } from './utils/storage';
-import { formatRelativeDay, isTodayIso } from './utils/gardenHelpers';
+import { formatRelativeDay, isCareOverdue, isTodayIso } from './utils/gardenHelpers';
+import { deletePhotoFromDb, loadAllPhotosFromDb, savePhotoToDb } from './utils/photoDb';
 import { GoogleSheetsApiError, syncTowersToGoogleSheet } from './utils/googleSheetsApi';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
 import { TowerModalDialog } from './components/TowerModalDialog';
 import { GardenToolsDialog } from './components/GardenToolsDialog';
+import { PrintPocketMap } from './components/PrintPocketMap';
 
 const Tower3DView = lazy(() =>
   import('./components/Tower3DView').then((m) => ({ default: m.Tower3DView }))
@@ -27,6 +48,8 @@ const Tower3DView = lazy(() =>
 
 const STORAGE_FULL_MSG =
   'Browser storage is full — latest changes could not be saved locally. Remove some pocket photos or export a JSON backup in Tools.';
+
+type QuickPlantBrush = Omit<PocketSlot, 'pocketIndex' | 'photoDataUrl' | 'photoId'>;
 
 export const App: React.FC = () => {
   const [towers, setTowers] = useState<Tower[]>(() => {
@@ -41,7 +64,17 @@ export const App: React.FC = () => {
   const [activeTierIndex, setActiveTierIndex] = useState(0);
   const [seasons, setSeasons] = useState<SeasonArchive[]>(() => loadSeasons());
   const [seedChecks, setSeedChecks] = useState<Record<string, boolean>>(() => loadSeedChecklist());
+  const [settings, setSettings] = useState<GardenSettings>(() => loadGardenSettings());
+  const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [photoCache, setPhotoCache] = useState<Record<string, string>>({});
+
+  const [undoState, setUndoState] = useState<{ label: string; towers: Tower[] } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const [swapMode, setSwapMode] = useState(false);
+  const [swapSource, setSwapSource] = useState<{ tierIndex: number; pocketIndex: number } | null>(null);
+  const [quickPlantBrush, setQuickPlantBrush] = useState<QuickPlantBrush | null>(null);
 
   const [editingPocket, setEditingPocket] = useState<{
     tierIndex: number;
@@ -71,6 +104,60 @@ export const App: React.FC = () => {
   const [autoSyncSheet, setAutoSyncSheet] = useState<boolean>(
     () => localStorage.getItem('greenstalk-sheet-autosync') === 'true'
   );
+
+  // Sync theme attribute to <html>
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    saveThemePreference(theme);
+  }, [theme]);
+
+  // Load IndexedDB photos and migrate any legacy inline photoDataUrls out of localStorage
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const existing = await loadAllPhotosFromDb();
+      if (cancelled) return;
+      const merged: Record<string, string> = { ...existing };
+
+      let migratedAny = false;
+      const nextTowers: Tower[] = await Promise.all(
+        towers.map(async (tower) => ({
+          ...tower,
+          tiers: await Promise.all(
+            tower.tiers.map(async (tier) => ({
+              ...tier,
+              pockets: await Promise.all(
+                tier.pockets.map(async (pocket) => {
+                  if (pocket.photoDataUrl) {
+                    const pid = pocket.photoId ?? `photo-${tower.id}-${tier.tierNumber}-${pocket.pocketIndex}`;
+                    const stored = await savePhotoToDb(pid, pocket.photoDataUrl);
+                    if (stored) {
+                      merged[pid] = pocket.photoDataUrl;
+                      migratedAny = true;
+                      const { photoDataUrl: _omit, ...rest } = pocket;
+                      return { ...rest, photoId: pid };
+                    }
+                  }
+                  return pocket;
+                })
+              ),
+            }))
+          ),
+        }))
+      );
+
+      if (cancelled) return;
+      setPhotoCache(merged);
+      if (migratedAny) {
+        setTowers(nextTowers);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only run once on mount to load existing IndexedDB photos and migrate legacy inline photos
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!saveTowers(towers)) {
@@ -112,12 +199,17 @@ export const App: React.FC = () => {
     }
   }, [seedChecks]);
 
+  useEffect(() => {
+    if (!saveGardenSettings(settings)) {
+      setStorageWarning(STORAGE_FULL_MSG);
+    }
+  }, [settings]);
+
   const activeTower = useMemo(
     () => towers.find((t) => t.id === activeTowerId) ?? towers[0],
     [towers, activeTowerId]
   );
 
-  // Keep activeTierIndex within bounds when switching towers or resizing tiers
   useEffect(() => {
     if (!activeTower) return;
     if (activeTierIndex >= activeTower.tiers.length) {
@@ -134,13 +226,113 @@ export const App: React.FC = () => {
     0
   );
 
+  function pushUndo(label: string, snapshot: Tower[]) {
+    if (undoTimerRef.current !== null) {
+      globalThis.clearTimeout(undoTimerRef.current);
+    }
+    setUndoState({ label, towers: JSON.parse(JSON.stringify(snapshot)) });
+    undoTimerRef.current = globalThis.setTimeout(() => {
+      setUndoState(null);
+      undoTimerRef.current = null;
+    }, 6500);
+  }
+
+  function handleUndo() {
+    if (!undoState) return;
+    setTowers(undoState.towers);
+    if (!undoState.towers.some((t) => t.id === activeTowerId)) {
+      setActiveTowerId(undoState.towers[0]?.id ?? '');
+    }
+    setUndoState(null);
+    if (undoTimerRef.current !== null) {
+      globalThis.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }
+
   function updateActiveTower(updater: (t: Tower) => Tower) {
     setTowers((prev) => prev.map((t) => (t.id === activeTower.id ? updater(t) : t)));
   }
 
-  function handleSavePocket(updated: PocketSlot, applyToWholeTier = false) {
+  async function persistPocketPhoto(updated: PocketSlot): Promise<PocketSlot> {
+    if (updated.photoDataUrl) {
+      const pid = updated.photoId ?? `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const saved = await savePhotoToDb(pid, updated.photoDataUrl);
+      if (saved) {
+        const url = updated.photoDataUrl;
+        setPhotoCache((prev) => ({ ...prev, [pid]: url }));
+        const { photoDataUrl: _omit, ...rest } = updated;
+        return { ...rest, photoId: pid };
+      }
+      return updated;
+    }
+    return updated;
+  }
+
+  function handlePocketTap(tierIndex: number, pocketIndex: number) {
+    if (swapMode) {
+      if (!swapSource) {
+        setSwapSource({ tierIndex, pocketIndex });
+        return;
+      }
+      if (swapSource.tierIndex === tierIndex && swapSource.pocketIndex === pocketIndex) {
+        setSwapSource(null);
+        return;
+      }
+      pushUndo('Swapped pockets', towers);
+      updateActiveTower((tower) => {
+        const tiers = tower.tiers.map((t) => ({ ...t, pockets: t.pockets.map((p) => ({ ...p })) }));
+        const a = tiers[swapSource.tierIndex]?.pockets[swapSource.pocketIndex];
+        const b = tiers[tierIndex]?.pockets[pocketIndex];
+        if (a && b) {
+          tiers[swapSource.tierIndex].pockets[swapSource.pocketIndex] = { ...b, pocketIndex: swapSource.pocketIndex };
+          tiers[tierIndex].pockets[pocketIndex] = { ...a, pocketIndex };
+        }
+        return { ...tower, tiers };
+      });
+      setSwapSource(null);
+      setSwapMode(false);
+      return;
+    }
+
+    if (quickPlantBrush) {
+      pushUndo('Quick-planted pocket', towers);
+      updateActiveTower((tower) => ({
+        ...tower,
+        tiers: tower.tiers.map((tier, idx) => {
+          if (idx !== tierIndex) return tier;
+          return {
+            ...tier,
+            pockets: tier.pockets.map((p) =>
+              p.pocketIndex === pocketIndex ? { ...quickPlantBrush, pocketIndex } : p
+            ),
+          };
+        }),
+      }));
+      return;
+    }
+
+    setEditingPocket({ tierIndex, pocketIndex });
+  }
+
+  async function handleSavePocket(updated: PocketSlot, applyToWholeTier = false) {
     if (!editingPocket) return;
     const { tierIndex, pocketIndex } = editingPocket;
+    const prevPocket = activeTower.tiers[tierIndex]?.pockets[pocketIndex];
+
+    // Clean up deleted photo from IndexedDB
+    if (prevPocket?.photoId && prevPocket.photoId !== updated.photoId) {
+      deletePhotoFromDb(prevPocket.photoId).catch(() => {});
+      setPhotoCache((prev) => {
+        const next = { ...prev };
+        delete next[prevPocket.photoId!];
+        return next;
+      });
+    }
+
+    const storedPocket = await persistPocketPhoto(updated);
+    const isClear = !storedPocket.plantId && !storedPocket.customName;
+    pushUndo(isClear ? 'Cleared pocket' : applyToWholeTier ? 'Filled tier' : 'Updated pocket', towers);
 
     updateActiveTower((tower) => ({
       ...tower,
@@ -150,7 +342,7 @@ export const App: React.FC = () => {
           ...tier,
           pockets: tier.pockets.map((p) => {
             if (applyToWholeTier || p.pocketIndex === pocketIndex) {
-              return { ...updated, pocketIndex: p.pocketIndex };
+              return { ...storedPocket, pocketIndex: p.pocketIndex };
             }
             return p;
           }),
@@ -160,15 +352,36 @@ export const App: React.FC = () => {
     setEditingPocket(null);
   }
 
+  function handleMoveTier(tierIndex: number, direction: -1 | 1) {
+    const targetIdx = tierIndex + direction;
+    if (targetIdx < 0 || targetIdx >= activeTower.tiers.length) return;
+    pushUndo('Reordered tiers', towers);
+    updateActiveTower((tower) => {
+      const next = [...tower.tiers];
+      const [moved] = next.splice(tierIndex, 1);
+      next.splice(targetIdx, 0, moved);
+      return {
+        ...tower,
+        tiers: next.map((t, i) => ({ ...t, tierNumber: i + 1 })),
+      };
+    });
+    setActiveTierIndex(targetIdx);
+  }
+
   function handleCreateOrEditTower(data: {
     name: string;
     model: TowerModel;
     colorId: string;
     customColor?: string;
     tierCount: number;
+    templateId?: string;
   }) {
     if (towerModalMode === 'create') {
       const created = createTower(data);
+      const tpl = TOWER_TEMPLATES.find((t) => t.id === data.templateId);
+      if (tpl && tpl.id !== 'blank') {
+        created.tiers = buildTiersFromTemplate(tpl, data.tierCount);
+      }
       setTowers((prev) => [...prev, created]);
       setActiveTowerId(created.id);
       setActiveTierIndex(0);
@@ -197,8 +410,17 @@ export const App: React.FC = () => {
     setTowerModalMode(null);
   }
 
+  function handleDuplicateActiveTower() {
+    const copy = duplicateTower(activeTower);
+    setTowers((prev) => [...prev, copy]);
+    setActiveTowerId(copy.id);
+    setActiveTierIndex(0);
+    setTowerModalMode(null);
+  }
+
   function handleDeleteActiveTower() {
     if (towers.length <= 1) return;
+    pushUndo(`Deleted ${activeTower.name}`, towers);
     const remaining = towers.filter((t) => t.id !== activeTower.id);
     setTowers(remaining);
     setActiveTowerId(remaining[0].id);
@@ -211,378 +433,499 @@ export const App: React.FC = () => {
       ? activeTower.tiers[editingPocket.tierIndex]?.pockets[editingPocket.pocketIndex] ?? null
       : null;
 
-  return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="header-inner">
-          <div className="brand-row">
-            <h1 className="brand-title">
-              <span className="brand-badge" style={{ background: activeColor.hex }} aria-hidden="true">
-                <Sprout size={18} />
-              </span>
-              GreenStalk Planner
-            </h1>
+  const brushLabel = quickPlantBrush
+    ? `${quickPlantBrush.customEmoji || getPlantById(quickPlantBrush.plantId)?.emoji || '🌱'} ${
+        getPocketDisplayName(quickPlantBrush) || 'Plant'
+      }`
+    : '';
 
-            <div className="header-actions">
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setToolsOpen(true)}
-                aria-label="Garden tools, seed list, and backup"
-              >
-                <ClipboardList size={17} />
-                <span>Tools</span>
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setTowerModalMode('edit')}
-                aria-label="Tower settings"
-              >
-                <Settings size={17} />
-                <span>Settings</span>
-              </button>
-              <button
-                type="button"
-                className="icon-btn primary"
-                onClick={() => setTowerModalMode('create')}
-              >
-                <Plus size={17} />
-                <span>Add Tower</span>
-              </button>
+  return (
+    <>
+      <div className="app-shell">
+        <header className="app-header">
+          <div className="header-inner">
+            <div className="brand-row">
+              <h1 className="brand-title">
+                <span className="brand-badge" style={{ background: activeColor.hex }} aria-hidden="true">
+                  <Sprout size={18} />
+                </span>
+                GreenStalk Planner
+              </h1>
+
+              <div className="header-actions">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+                >
+                  {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setToolsOpen(true)}
+                  aria-label="Garden tools, harvests, seed list, care settings, and backup"
+                >
+                  <ClipboardList size={17} />
+                  <span>Tools</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setTowerModalMode('edit')}
+                  aria-label="Tower settings"
+                >
+                  <Settings size={17} />
+                  <span>Settings</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn primary"
+                  onClick={() => setTowerModalMode('create')}
+                >
+                  <Plus size={17} />
+                  <span>Add Tower</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="tower-tabs" role="group" aria-label="Your towers">
+              {towers.map((tower) => {
+                const tColor = resolveTowerColor(tower.colorId, tower.customColor);
+                const isSelected = tower.id === activeTower.id;
+                return (
+                  <button
+                    key={tower.id}
+                    type="button"
+                    className="tower-tab"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setActiveTowerId(tower.id);
+                      setActiveTierIndex(0);
+                      setSwapSource(null);
+                    }}
+                  >
+                    <span className="tower-dot" style={{ background: tColor.hex }} aria-hidden="true" />
+                    <span>{tower.name}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </header>
 
-          <div className="tower-tabs" role="group" aria-label="Your towers">
-            {towers.map((tower) => {
-              const tColor = resolveTowerColor(tower.colorId, tower.customColor);
-              const isSelected = tower.id === activeTower.id;
-              return (
-                <button
-                  key={tower.id}
-                  type="button"
-                  className="tower-tab"
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setActiveTowerId(tower.id);
-                    setActiveTierIndex(0);
-                  }}
-                >
-                  <span className="tower-dot" style={{ background: tColor.hex }} aria-hidden="true" />
-                  <span>{tower.name}</span>
-                </button>
-              );
-            })}
+        {storageWarning && (
+          <div
+            role="alert"
+            style={{
+              margin: '0.75rem auto 0',
+              width: 'min(100% - 1.5rem, 1120px)',
+              padding: '0.65rem 0.9rem',
+              borderRadius: 'var(--radius-sm)',
+              background: '#fdf2ee',
+              border: '1px solid #e7bfb1',
+              color: '#7f2f19',
+              fontSize: '0.84rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+            }}
+          >
+            <span>{storageWarning}</span>
+            <button
+              type="button"
+              className="btn"
+              style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.76rem' }}
+              onClick={() => setStorageWarning(null)}
+            >
+              Dismiss
+            </button>
           </div>
-        </div>
-      </header>
+        )}
 
-      {storageWarning && (
-        <div
-          role="alert"
-          style={{
-            margin: '0.75rem auto 0',
-            width: 'min(100% - 1.5rem, 1120px)',
-            padding: '0.65rem 0.9rem',
-            borderRadius: 'var(--radius-sm)',
-            background: '#fdf2ee',
-            border: '1px solid #e7bfb1',
-            color: '#7f2f19',
-            fontSize: '0.84rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.75rem',
+        <main className="app-main">
+          <aside className="card tower-overview-card" aria-label="Tower overview and color">
+            <div className="tower-meta-header">
+              <div>
+                <h2 className="tower-name">{activeTower.name}</h2>
+                <p className="tower-subtitle">
+                  {TOWER_MODELS[activeTower.model]?.label ?? 'Custom'} · {plantedTotal}/{totalPockets} planted
+                </p>
+              </div>
+            </div>
+
+            <Suspense
+              fallback={
+                <div className="tower-3d-wrap">
+                  <div
+                    className="tower-3d-canvas"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--text-muted)',
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    Loading 3D tower…
+                  </div>
+                </div>
+              }
+            >
+              <Tower3DView
+                tower={activeTower}
+                color={activeColor}
+                activeTierIndex={activeTierIndex}
+                onSelectTier={setActiveTierIndex}
+                onSelectPocket={handlePocketTap}
+              />
+            </Suspense>
+
+            <div className="care-bar" role="group" aria-label="Tower care log">
+              {(() => {
+                const wateredToday = isTodayIso(activeTower.lastWatered);
+                const fedToday = isTodayIso(activeTower.lastFertilized);
+                const rotatedToday = isTodayIso(activeTower.lastRotated);
+                const waterOverdue = !wateredToday && isCareOverdue(activeTower.lastWatered, settings.careIntervals.waterDays);
+                const feedOverdue = !fedToday && isCareOverdue(activeTower.lastFertilized, settings.careIntervals.fertilizeDays);
+                const rotateOverdue = !rotatedToday && isCareOverdue(activeTower.lastRotated, settings.careIntervals.rotateDays);
+                const angle = activeTower.rotationDeg ?? 0;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className={`care-btn ${wateredToday ? 'done-today' : waterOverdue ? 'overdue' : ''}`}
+                      aria-pressed={wateredToday}
+                      onClick={() =>
+                        updateActiveTower((t) => ({
+                          ...t,
+                          lastWatered: wateredToday ? undefined : new Date().toISOString(),
+                        }))
+                      }
+                      title={wateredToday ? 'Tap to clear today’s watering log' : 'Log watered today'}
+                    >
+                      {wateredToday ? (
+                        <Check size={15} style={{ color: '#2D5A3C' }} />
+                      ) : (
+                        <Droplets size={15} style={{ color: '#2F7A78' }} />
+                      )}
+                      <span className="care-label">
+                        {wateredToday ? 'Watered ✓' : 'Watered'}
+                        {waterOverdue && <span className="care-overdue-dot" aria-label="due" />}
+                      </span>
+                      <span className="care-sub">
+                        {waterOverdue ? `Due · ${formatRelativeDay(activeTower.lastWatered)}` : formatRelativeDay(activeTower.lastWatered)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`care-btn ${fedToday ? 'done-today' : feedOverdue ? 'overdue' : ''}`}
+                      aria-pressed={fedToday}
+                      onClick={() =>
+                        updateActiveTower((t) => ({
+                          ...t,
+                          lastFertilized: fedToday ? undefined : new Date().toISOString(),
+                        }))
+                      }
+                      title={fedToday ? 'Tap to clear today’s feeding log' : 'Log fertilized today'}
+                    >
+                      {fedToday ? (
+                        <Check size={15} style={{ color: '#2D5A3C' }} />
+                      ) : (
+                        <Sparkles size={15} style={{ color: '#6B7B47' }} />
+                      )}
+                      <span className="care-label">
+                        {fedToday ? 'Fed ✓' : 'Fed'}
+                        {feedOverdue && <span className="care-overdue-dot" aria-label="due" />}
+                      </span>
+                      <span className="care-sub">
+                        {feedOverdue ? `Due · ${formatRelativeDay(activeTower.lastFertilized)}` : formatRelativeDay(activeTower.lastFertilized)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`care-btn ${rotatedToday ? 'done-today' : rotateOverdue ? 'overdue' : ''}`}
+                      aria-pressed={rotatedToday}
+                      onClick={() =>
+                        updateActiveTower((t) => ({
+                          ...t,
+                          lastRotated: rotatedToday ? undefined : new Date().toISOString(),
+                          rotationDeg: ((t.rotationDeg ?? 0) + 90) % 360,
+                        }))
+                      }
+                      title="Log 90° tower rotation"
+                    >
+                      {rotatedToday ? (
+                        <Check size={15} style={{ color: '#2D5A3C' }} />
+                      ) : (
+                        <RotateCw size={15} style={{ color: '#C25E3E' }} />
+                      )}
+                      <span className="care-label">
+                        {rotatedToday ? 'Rotated ✓' : 'Rotate 90°'}
+                        {rotateOverdue && <span className="care-overdue-dot" aria-label="due" />}
+                      </span>
+                      <span className="care-sub">
+                        {angle > 0 ? `${angle}° · ` : ''}
+                        {rotateOverdue ? `Due · ${formatRelativeDay(activeTower.lastRotated)}` : formatRelativeDay(activeTower.lastRotated)}
+                      </span>
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+
+            <div className="field-group">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <span className="field-label">Tower Color ({activeColor.name})</span>
+                {activeTower.tiers.some((t) => t.colorId !== undefined) && (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ minHeight: 26, padding: '0.1rem 0.5rem', fontSize: '0.72rem' }}
+                    onClick={() => {
+                      pushUndo('Reset tier colors', towers);
+                      updateActiveTower((t) => ({
+                        ...t,
+                        tiers: t.tiers.map(({ colorId: _c, customColor: _cc, ...rest }) => rest),
+                      }));
+                    }}
+                  >
+                    Apply to all tiers
+                  </button>
+                )}
+              </div>
+              <div className="color-strip" role="group" aria-label="Quick change tower color">
+                {TOWER_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="color-swatch"
+                    style={{ backgroundColor: c.hex }}
+                    aria-label={`Set tower color to ${c.name}`}
+                    aria-pressed={activeTower.colorId === c.id}
+                    onClick={() =>
+                      updateActiveTower((t) => ({ ...t, colorId: c.id, customColor: undefined }))
+                    }
+                    title={c.name}
+                  />
+                ))}
+                <label className="custom-color-wrap" title="Pick custom tower color">
+                  +
+                  <input
+                    type="color"
+                    className="custom-color-input"
+                    aria-label="Pick custom tower color"
+                    value={activeColor.hex}
+                    onChange={(e) =>
+                      updateActiveTower((t) => ({
+                        ...t,
+                        colorId: 'custom',
+                        customColor: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          </aside>
+
+          <LevelCarousel
+            tower={activeTower}
+            color={activeColor}
+            activeTierIndex={activeTierIndex}
+            seasons={seasons}
+            settings={settings}
+            swapMode={swapMode}
+            swapSource={swapSource}
+            quickPlantActive={Boolean(quickPlantBrush)}
+            onTierChange={setActiveTierIndex}
+            onSelectPocket={handlePocketTap}
+            onTierColorChange={(tierIdx, colorId, customColor) =>
+              updateActiveTower((t) => ({
+                ...t,
+                tiers: t.tiers.map((tier, idx) => {
+                  if (idx !== tierIdx) return tier;
+                  if (!colorId) {
+                    const { colorId: _c, customColor: _cc, ...rest } = tier;
+                    return rest;
+                  }
+                  return {
+                    ...tier,
+                    colorId,
+                    customColor: colorId === 'custom' ? customColor : undefined,
+                  };
+                }),
+              }))
+            }
+            onTierLabelChange={(tierIdx, label) =>
+              updateActiveTower((t) => ({
+                ...t,
+                tiers: t.tiers.map((tier, idx) =>
+                  idx === tierIdx ? { ...tier, label: label || undefined } : tier
+                ),
+              }))
+            }
+            onMoveTier={handleMoveTier}
+            onToggleSwapMode={() => {
+              setQuickPlantBrush(null);
+              setSwapSource(null);
+              setSwapMode((s) => !s);
+            }}
+          />
+        </main>
+
+        {(quickPlantBrush || swapMode) && (
+          <div className="brush-bar" role="status">
+            <span>
+              {quickPlantBrush
+                ? `Quick-planting ${brushLabel} — tap pockets to fill`
+                : swapSource
+                ? `Selected T${swapSource.tierIndex + 1} P#${swapSource.pocketIndex + 1} — tap another pocket to swap`
+                : 'Swap mode — tap the first pocket to move'}
+            </span>
+            <button
+              type="button"
+              className="btn"
+              style={{ minHeight: 30, padding: '0.15rem 0.7rem', fontSize: '0.78rem', color: '#1e2920', background: '#fff' }}
+              onClick={() => {
+                setQuickPlantBrush(null);
+                setSwapMode(false);
+                setSwapSource(null);
+              }}
+            >
+              Done
+            </button>
+          </div>
+        )}
+
+        <PlantPickerDialog
+          open={editingPocket !== null}
+          tierNumber={editingPocket !== null ? editingPocket.tierIndex + 1 : 1}
+          totalTiers={activeTower.tiers.length}
+          pocket={currentEditingPocketObj}
+          settings={settings}
+          photoCache={photoCache}
+          onClose={() => setEditingPocket(null)}
+          onSavePocket={handleSavePocket}
+          onStartQuickPlant={(brush) => {
+            setSwapMode(false);
+            setSwapSource(null);
+            setQuickPlantBrush(brush);
           }}
-        >
-          <span>{storageWarning}</span>
+        />
+
+        <TowerModalDialog
+          open={towerModalMode !== null}
+          mode={towerModalMode ?? 'create'}
+          initialTower={activeTower}
+          canDelete={towers.length > 1}
+          onClose={() => setTowerModalMode(null)}
+          onSubmit={handleCreateOrEditTower}
+          onDuplicate={handleDuplicateActiveTower}
+          onDelete={handleDeleteActiveTower}
+        />
+
+        <GardenToolsDialog
+          open={toolsOpen}
+          towers={towers}
+          seasons={seasons}
+          seedChecks={seedChecks}
+          settings={settings}
+          onSaveSettings={setSettings}
+          onClose={() => setToolsOpen(false)}
+          onToggleSeedCheck={(key) =>
+            setSeedChecks((prev) => ({ ...prev, [key]: !prev[key] }))
+          }
+          onClearSeedChecks={() => setSeedChecks({})}
+          onSaveSeason={(name) =>
+            setSeasons((prev) => [
+              {
+                id: `season-${Date.now()}`,
+                name,
+                savedAt: new Date().toISOString(),
+                towers: JSON.parse(JSON.stringify(towers)),
+              },
+              ...prev,
+            ])
+          }
+          onRestoreSeason={(season) => {
+            pushUndo(`Restored "${season.name}"`, towers);
+            setTowers(JSON.parse(JSON.stringify(season.towers)));
+            setActiveTowerId(season.towers[0]?.id ?? '');
+            setActiveTierIndex(0);
+            setToolsOpen(false);
+          }}
+          onDeleteSeason={(id) =>
+            setSeasons((prev) => prev.filter((s) => s.id !== id))
+          }
+          onImportTowers={(imported) => {
+            pushUndo('Imported plan', towers);
+            setTowers(imported);
+            setActiveTowerId(imported[0]?.id ?? '');
+            setActiveTierIndex(0);
+          }}
+          onPrintMap={() => {
+            globalThis.setTimeout(() => window.print(), 120);
+          }}
+          googleClientId={googleClientId}
+          googleAccessToken={googleAccessToken}
+          linkedSheet={linkedSheet}
+          autoSyncSheet={autoSyncSheet}
+          sheetSyncError={sheetSyncError}
+          onSaveGoogleConfig={(cfg) => {
+            if (cfg.clientId !== undefined) {
+              setGoogleClientId(cfg.clientId);
+              localStorage.setItem('greenstalk-google-client-id', cfg.clientId);
+            }
+            if (cfg.accessToken !== undefined) {
+              setGoogleAccessToken(cfg.accessToken);
+              if (cfg.accessToken) setSheetSyncError(null);
+            }
+            if (cfg.linkedSheet !== undefined) {
+              setLinkedSheet(cfg.linkedSheet);
+              if (cfg.linkedSheet) {
+                localStorage.setItem('greenstalk-linked-sheet', JSON.stringify(cfg.linkedSheet));
+              } else {
+                localStorage.removeItem('greenstalk-linked-sheet');
+                setSheetSyncError(null);
+              }
+            }
+            if (cfg.autoSync !== undefined) {
+              setAutoSyncSheet(cfg.autoSync);
+              localStorage.setItem('greenstalk-sheet-autosync', String(cfg.autoSync));
+            }
+          }}
+        />
+      </div>
+
+      {undoState && (
+        <div className="undo-toast" role="status" aria-live="polite">
+          <span>{undoState.label}</span>
           <button
             type="button"
             className="btn"
-            style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.76rem' }}
-            onClick={() => setStorageWarning(null)}
+            style={{
+              minHeight: 28,
+              padding: '0.1rem 0.55rem',
+              fontSize: '0.78rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              color: '#1e2920',
+              background: '#fff',
+            }}
+            onClick={handleUndo}
           >
-            Dismiss
+            <Undo2 size={13} />
+            <span>Undo</span>
           </button>
         </div>
       )}
 
-      <main className="app-main">
-        <aside className="card tower-overview-card" aria-label="Tower overview and color">
-          <div className="tower-meta-header">
-            <div>
-              <h2 className="tower-name">{activeTower.name}</h2>
-              <p className="tower-subtitle">
-                {TOWER_MODELS[activeTower.model]?.label ?? 'Custom'} · {plantedTotal}/{totalPockets} planted
-              </p>
-            </div>
-          </div>
-
-          <Suspense
-            fallback={
-              <div className="tower-3d-wrap">
-                <div
-                  className="tower-3d-canvas"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-muted)',
-                    fontSize: '0.85rem',
-                  }}
-                >
-                  Loading 3D tower…
-                </div>
-              </div>
-            }
-          >
-            <Tower3DView
-              tower={activeTower}
-              color={activeColor}
-              activeTierIndex={activeTierIndex}
-              onSelectTier={setActiveTierIndex}
-              onSelectPocket={(tierIdx, pocketIdx) =>
-                setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })
-              }
-            />
-          </Suspense>
-
-          <div className="care-bar" role="group" aria-label="Tower care log">
-            {(() => {
-              const wateredToday = isTodayIso(activeTower.lastWatered);
-              const fedToday = isTodayIso(activeTower.lastFertilized);
-              const rotatedToday = isTodayIso(activeTower.lastRotated);
-              return (
-                <>
-                  <button
-                    type="button"
-                    className={`care-btn ${wateredToday ? 'done-today' : ''}`}
-                    aria-pressed={wateredToday}
-                    onClick={() =>
-                      updateActiveTower((t) => ({
-                        ...t,
-                        lastWatered: wateredToday ? undefined : new Date().toISOString(),
-                      }))
-                    }
-                    title={wateredToday ? 'Tap to clear today’s watering log' : 'Log watered today'}
-                  >
-                    {wateredToday ? (
-                      <Check size={15} style={{ color: '#2D5A3C' }} />
-                    ) : (
-                      <Droplets size={15} style={{ color: '#2F7A78' }} />
-                    )}
-                    <span className="care-label">{wateredToday ? 'Watered ✓' : 'Watered'}</span>
-                    <span className="care-sub">{formatRelativeDay(activeTower.lastWatered)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`care-btn ${fedToday ? 'done-today' : ''}`}
-                    aria-pressed={fedToday}
-                    onClick={() =>
-                      updateActiveTower((t) => ({
-                        ...t,
-                        lastFertilized: fedToday ? undefined : new Date().toISOString(),
-                      }))
-                    }
-                    title={fedToday ? 'Tap to clear today’s feeding log' : 'Log fertilized today'}
-                  >
-                    {fedToday ? (
-                      <Check size={15} style={{ color: '#2D5A3C' }} />
-                    ) : (
-                      <Sparkles size={15} style={{ color: '#6B7B47' }} />
-                    )}
-                    <span className="care-label">{fedToday ? 'Fed ✓' : 'Fed'}</span>
-                    <span className="care-sub">{formatRelativeDay(activeTower.lastFertilized)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`care-btn ${rotatedToday ? 'done-today' : ''}`}
-                    aria-pressed={rotatedToday}
-                    onClick={() =>
-                      updateActiveTower((t) => ({
-                        ...t,
-                        lastRotated: rotatedToday ? undefined : new Date().toISOString(),
-                        rotationDeg: ((t.rotationDeg ?? 0) + 90) % 360,
-                      }))
-                    }
-                    title="Log 90° tower rotation"
-                  >
-                    {rotatedToday ? (
-                      <Check size={15} style={{ color: '#2D5A3C' }} />
-                    ) : (
-                      <RotateCw size={15} style={{ color: '#C25E3E' }} />
-                    )}
-                    <span className="care-label">{rotatedToday ? 'Rotated ✓' : 'Rotate 90°'}</span>
-                    <span className="care-sub">{formatRelativeDay(activeTower.lastRotated)}</span>
-                  </button>
-                </>
-              );
-            })()}
-          </div>
-
-          <div className="field-group">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-              <span className="field-label">Tower Color ({activeColor.name})</span>
-              {activeTower.tiers.some((t) => t.colorId !== undefined) && (
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ minHeight: 26, padding: '0.1rem 0.5rem', fontSize: '0.72rem' }}
-                  onClick={() =>
-                    updateActiveTower((t) => ({
-                      ...t,
-                      tiers: t.tiers.map(({ colorId: _c, customColor: _cc, ...rest }) => rest),
-                    }))
-                  }
-                >
-                  Apply to all tiers
-                </button>
-              )}
-            </div>
-            <div className="color-strip" role="group" aria-label="Quick change tower color">
-              {TOWER_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="color-swatch"
-                  style={{ backgroundColor: c.hex }}
-                  aria-label={`Set tower color to ${c.name}`}
-                  aria-pressed={activeTower.colorId === c.id}
-                  onClick={() =>
-                    updateActiveTower((t) => ({ ...t, colorId: c.id, customColor: undefined }))
-                  }
-                  title={c.name}
-                />
-              ))}
-              <label className="custom-color-wrap" title="Pick custom tower color">
-                +
-                <input
-                  type="color"
-                  className="custom-color-input"
-                  aria-label="Pick custom tower color"
-                  value={activeColor.hex}
-                  onChange={(e) =>
-                    updateActiveTower((t) => ({
-                      ...t,
-                      colorId: 'custom',
-                      customColor: e.target.value,
-                    }))
-                  }
-                />
-              </label>
-            </div>
-          </div>
-        </aside>
-
-        <LevelCarousel
-          tower={activeTower}
-          color={activeColor}
-          activeTierIndex={activeTierIndex}
-          onTierChange={setActiveTierIndex}
-          onSelectPocket={(tierIdx, pocketIdx) => setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })}
-          onTierColorChange={(tierIdx, colorId, customColor) =>
-            updateActiveTower((t) => ({
-              ...t,
-              tiers: t.tiers.map((tier, idx) => {
-                if (idx !== tierIdx) return tier;
-                if (!colorId) {
-                  const { colorId: _c, customColor: _cc, ...rest } = tier;
-                  return rest;
-                }
-                return {
-                  ...tier,
-                  colorId,
-                  customColor: colorId === 'custom' ? customColor : undefined,
-                };
-              }),
-            }))
-          }
-        />
-      </main>
-
-      <PlantPickerDialog
-        open={editingPocket !== null}
-        tierNumber={editingPocket !== null ? editingPocket.tierIndex + 1 : 1}
-        totalTiers={activeTower.tiers.length}
-        pocket={currentEditingPocketObj}
-        onClose={() => setEditingPocket(null)}
-        onSavePocket={handleSavePocket}
-      />
-
-      <TowerModalDialog
-        open={towerModalMode !== null}
-        mode={towerModalMode ?? 'create'}
-        initialTower={activeTower}
-        canDelete={towers.length > 1}
-        onClose={() => setTowerModalMode(null)}
-        onSubmit={handleCreateOrEditTower}
-        onDelete={handleDeleteActiveTower}
-      />
-
-      <GardenToolsDialog
-        open={toolsOpen}
-        towers={towers}
-        seasons={seasons}
-        seedChecks={seedChecks}
-        onClose={() => setToolsOpen(false)}
-        onToggleSeedCheck={(key) =>
-          setSeedChecks((prev) => ({ ...prev, [key]: !prev[key] }))
-        }
-        onClearSeedChecks={() => setSeedChecks({})}
-        onSaveSeason={(name) =>
-          setSeasons((prev) => [
-            {
-              id: `season-${Date.now()}`,
-              name,
-              savedAt: new Date().toISOString(),
-              towers: JSON.parse(JSON.stringify(towers)),
-            },
-            ...prev,
-          ])
-        }
-        onRestoreSeason={(season) => {
-          setTowers(JSON.parse(JSON.stringify(season.towers)));
-          setActiveTowerId(season.towers[0]?.id ?? '');
-          setActiveTierIndex(0);
-          setToolsOpen(false);
-        }}
-        onDeleteSeason={(id) =>
-          setSeasons((prev) => prev.filter((s) => s.id !== id))
-        }
-        onImportTowers={(imported) => {
-          setTowers(imported);
-          setActiveTowerId(imported[0]?.id ?? '');
-          setActiveTierIndex(0);
-        }}
-        googleClientId={googleClientId}
-        googleAccessToken={googleAccessToken}
-        linkedSheet={linkedSheet}
-        autoSyncSheet={autoSyncSheet}
-        sheetSyncError={sheetSyncError}
-        onSaveGoogleConfig={(cfg) => {
-          if (cfg.clientId !== undefined) {
-            setGoogleClientId(cfg.clientId);
-            localStorage.setItem('greenstalk-google-client-id', cfg.clientId);
-          }
-          if (cfg.accessToken !== undefined) {
-            setGoogleAccessToken(cfg.accessToken);
-            if (cfg.accessToken) setSheetSyncError(null);
-          }
-          if (cfg.linkedSheet !== undefined) {
-            setLinkedSheet(cfg.linkedSheet);
-            if (cfg.linkedSheet) {
-              localStorage.setItem('greenstalk-linked-sheet', JSON.stringify(cfg.linkedSheet));
-            } else {
-              localStorage.removeItem('greenstalk-linked-sheet');
-              setSheetSyncError(null);
-            }
-          }
-          if (cfg.autoSync !== undefined) {
-            setAutoSyncSheet(cfg.autoSync);
-            localStorage.setItem('greenstalk-sheet-autosync', String(cfg.autoSync));
-          }
-        }}
-      />
-    </div>
+      <PrintPocketMap towers={towers} />
+    </>
   );
 };

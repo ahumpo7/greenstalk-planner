@@ -30,6 +30,7 @@ export interface PocketSlot {
   plantedDate?: string;
   notes?: string;
   photoDataUrl?: string;
+  photoId?: string;
 }
 
 export interface TowerTier {
@@ -70,4 +71,19 @@ export interface TowerColorPreset {
   shadeHex: string;
   highlightHex: string;
   textOnColor: 'light' | 'dark';
+}
+
+export interface CareIntervals {
+  waterDays: number;
+  fertilizeDays: number;
+  rotateDays: number;
+}
+
+export type ThemePreference = 'light' | 'dark';
+
+export interface GardenSettings {
+  zone?: string;
+  lastSpringFrost?: string; // YYYY-MM-DD
+  firstFallFrost?: string; // YYYY-MM-DD
+  careIntervals: CareIntervals;
 }

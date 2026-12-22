@@ -1,4 +1,4 @@
-const CACHE_NAME = 'greenstalk-planner-v1';
+const CACHE_NAME = 'greenstalk-planner-__BUILD_ID__';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {

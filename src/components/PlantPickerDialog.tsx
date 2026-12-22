@@ -1,17 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Camera, ChevronRight, Clock, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, ChevronRight, Clock, Paintbrush, Snowflake, Trash2 } from 'lucide-react';
 import { AppDialog } from './AppDialog';
 import { CATEGORY_LABELS, PLANTS, getPlantById } from '../data/plants';
-import { PlantCategory, PlantDefinition, PlantVariety, PocketSlot } from '../types';
-import { compressImageFile, getHarvestStatus, getPlacementWarning } from '../utils/gardenHelpers';
+import { GardenSettings, PlantCategory, PlantDefinition, PlantVariety, PocketSlot } from '../types';
+import {
+  compressImageFile,
+  getFrostAdvice,
+  getHarvestStatus,
+  getPlacementWarning,
+} from '../utils/gardenHelpers';
 
 interface PlantPickerDialogProps {
   open: boolean;
   tierNumber: number;
   totalTiers: number;
   pocket: PocketSlot | null;
+  settings: GardenSettings;
+  photoCache: Record<string, string>;
   onClose: () => void;
   onSavePocket: (updated: PocketSlot, applyToWholeTier?: boolean) => void;
+  onStartQuickPlant: (brush: Omit<PocketSlot, 'pocketIndex' | 'photoDataUrl' | 'photoId'>) => void;
 }
 
 const CUSTOM_EMOJIS = ['🌱', '🌿', '🍓', '🍅', '🥬', '🌶️', '🫑', '🥕', '🌸', '🌼', '🫛', '🧅'];
@@ -21,8 +29,11 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
   tierNumber,
   totalTiers,
   pocket,
+  settings,
+  photoCache,
   onClose,
   onSavePocket,
+  onStartQuickPlant,
 }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<PlantCategory | 'all'>('all');
@@ -39,6 +50,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
   const [notes, setNotes] = useState('');
   const [plantedDate, setPlantedDate] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [photoId, setPhotoId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (open && pocket) {
@@ -56,9 +68,10 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
       setCustomEmoji(pocket.customEmoji || '🌱');
       setNotes(pocket.notes || '');
       setPlantedDate(pocket.plantedDate || '');
-      setPhotoDataUrl(pocket.photoDataUrl);
+      setPhotoId(pocket.photoId);
+      setPhotoDataUrl(pocket.photoDataUrl ?? (pocket.photoId ? photoCache[pocket.photoId] : undefined));
     }
-  }, [open, pocket]);
+  }, [open, pocket, photoCache]);
 
   const drilledPlant = useMemo(() => getPlantById(drilledPlantId), [drilledPlantId]);
 
@@ -98,44 +111,51 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
   const isCustomMode = category === 'custom';
   const isSearching = search.trim().length > 0;
 
-  function handleSave(applyToWholeTier = false) {
-    if (!pocket) return;
+  function buildCurrentPocketPayload(targetPocketIndex: number): PocketSlot {
     if (isCustomMode) {
       const trimmed = customName.trim();
-      onSavePocket(
-        {
-          pocketIndex: pocket.pocketIndex,
-          plantId: null,
-          varietyId: undefined,
-          varietyName: undefined,
-          customDays: customDaysInput.trim() || undefined,
-          customName: trimmed || undefined,
-          customEmoji: trimmed ? customEmoji : undefined,
-          notes: notes.trim() || undefined,
-          plantedDate: plantedDate || undefined,
-          photoDataUrl,
-        },
-        applyToWholeTier
-      );
-      return;
-    }
-
-    const customVarTrimmed = customVarietyInput.trim();
-    onSavePocket(
-      {
-        pocketIndex: pocket.pocketIndex,
-        plantId: selectedPlantId,
-        varietyId: customVarTrimmed ? undefined : selectedVarietyId,
-        varietyName: customVarTrimmed || selectedVarietyName,
-        customDays: customVarTrimmed ? customDaysInput.trim() || undefined : undefined,
-        customName: undefined,
-        customEmoji: undefined,
+      return {
+        pocketIndex: targetPocketIndex,
+        plantId: null,
+        varietyId: undefined,
+        varietyName: undefined,
+        customDays: customDaysInput.trim() || undefined,
+        customName: trimmed || undefined,
+        customEmoji: trimmed ? customEmoji : undefined,
         notes: notes.trim() || undefined,
         plantedDate: plantedDate || undefined,
         photoDataUrl,
-      },
-      applyToWholeTier
-    );
+        photoId,
+      };
+    }
+
+    const customVarTrimmed = customVarietyInput.trim();
+    return {
+      pocketIndex: targetPocketIndex,
+      plantId: selectedPlantId,
+      varietyId: customVarTrimmed ? undefined : selectedVarietyId,
+      varietyName: customVarTrimmed || selectedVarietyName,
+      customDays: customVarTrimmed ? customDaysInput.trim() || undefined : undefined,
+      customName: undefined,
+      customEmoji: undefined,
+      notes: notes.trim() || undefined,
+      plantedDate: plantedDate || undefined,
+      photoDataUrl,
+      photoId,
+    };
+  }
+
+  function handleSave(applyToWholeTier = false) {
+    if (!pocket) return;
+    onSavePocket(buildCurrentPocketPayload(pocket.pocketIndex), applyToWholeTier);
+  }
+
+  function handleStartBrush() {
+    if (!pocket) return;
+    const payload = buildCurrentPocketPayload(pocket.pocketIndex);
+    onSavePocket(payload, false);
+    const { pocketIndex: _idx, photoDataUrl: _url, photoId: _pid, ...brush } = payload;
+    onStartQuickPlant(brush);
   }
 
   function handleClear() {
@@ -166,6 +186,16 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
               Clear Spot
             </button>
           )}
+          <button
+            type="button"
+            className="btn"
+            onClick={handleStartBrush}
+            title="Save here and keep this plant loaded to tap more pockets rapidly"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
+            <Paintbrush size={14} />
+            <span>Quick-Plant</span>
+          </button>
           <button
             type="button"
             className="btn"
@@ -514,6 +544,9 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
         const placementWarn = !isCustomMode
           ? getPlacementWarning(getPlantById(selectedPlantId), tierNumber - 1, totalTiers)
           : null;
+        const frostNote = !isCustomMode
+          ? getFrostAdvice(getPlantById(selectedPlantId), settings)
+          : null;
 
         return (
           <>
@@ -523,6 +556,12 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
                 <span>
                   Harvest progress: <strong>{previewHarvest.label}</strong> ({previewHarvest.elapsedDays} of ~{previewHarvest.targetDays} days · {previewHarvest.progressPct}%)
                 </span>
+              </div>
+            )}
+            {frostNote && (
+              <div className="tier-tip-banner" style={{ background: '#eef7fb', borderColor: '#bddbe8' }}>
+                <Snowflake size={15} style={{ flexShrink: 0, color: '#2B6E8C' }} />
+                <span>{frostNote}</span>
               </div>
             )}
             {placementWarn && (
@@ -548,10 +587,12 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
               style={{ display: 'none' }}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
+                e.target.value = '';
                 if (!file) return;
                 try {
                   const dataUrl = await compressImageFile(file);
                   setPhotoDataUrl(dataUrl);
+                  setPhotoId((prev) => prev ?? `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
                 } catch {
                   // Ignore unreadable image
                 }
@@ -569,7 +610,10 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
                 type="button"
                 className="btn danger"
                 style={{ minHeight: 36, padding: '0.25rem 0.6rem' }}
-                onClick={() => setPhotoDataUrl(undefined)}
+                onClick={() => {
+                  setPhotoDataUrl(undefined);
+                  setPhotoId(undefined);
+                }}
                 aria-label="Remove photo"
               >
                 <Trash2 size={14} />
