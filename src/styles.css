@@ -206,6 +206,16 @@ button {
   border-color: var(--text);
 }
 
+:root[data-theme='dark'] .tower-tab[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+:root[data-theme='dark'] .tower-tab[aria-pressed='true'] .tower-dot {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
 .tower-dot {
   width: 12px;
   height: 12px;
