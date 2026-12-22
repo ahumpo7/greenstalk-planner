@@ -15,7 +15,7 @@ import {
   saveTowers,
 } from './utils/storage';
 import { formatRelativeDay, isTodayIso } from './utils/gardenHelpers';
-import { syncTowersToGoogleSheet } from './utils/googleSheetsApi';
+import { GoogleSheetsApiError, syncTowersToGoogleSheet } from './utils/googleSheetsApi';
 import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
@@ -48,6 +48,7 @@ export const App: React.FC = () => {
     () => localStorage.getItem('greenstalk-google-client-id') || ''
   );
   const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
+  const [sheetSyncError, setSheetSyncError] = useState<string | null>(null);
   const [linkedSheet, setLinkedSheet] = useState<{
     spreadsheetId: string;
     sheetId: number;
@@ -73,7 +74,16 @@ export const App: React.FC = () => {
           linkedSheet.spreadsheetId,
           linkedSheet.sheetId,
           towers
-        ).catch(() => {});
+        )
+          .then(() => setSheetSyncError(null))
+          .catch((err) => {
+            if (err instanceof GoogleSheetsApiError && err.status === 401) {
+              setGoogleAccessToken(null);
+              setSheetSyncError('Google session expired — reconnect to resume auto-sync.');
+            } else {
+              setSheetSyncError(err instanceof Error ? err.message : 'Auto-sync failed.');
+            }
+          });
       }, 1200);
       return () => globalThis.clearTimeout(timer);
     }
@@ -450,6 +460,7 @@ export const App: React.FC = () => {
         googleAccessToken={googleAccessToken}
         linkedSheet={linkedSheet}
         autoSyncSheet={autoSyncSheet}
+        sheetSyncError={sheetSyncError}
         onSaveGoogleConfig={(cfg) => {
           if (cfg.clientId !== undefined) {
             setGoogleClientId(cfg.clientId);
@@ -457,6 +468,7 @@ export const App: React.FC = () => {
           }
           if (cfg.accessToken !== undefined) {
             setGoogleAccessToken(cfg.accessToken);
+            if (cfg.accessToken) setSheetSyncError(null);
           }
           if (cfg.linkedSheet !== undefined) {
             setLinkedSheet(cfg.linkedSheet);
@@ -464,6 +476,7 @@ export const App: React.FC = () => {
               localStorage.setItem('greenstalk-linked-sheet', JSON.stringify(cfg.linkedSheet));
             } else {
               localStorage.removeItem('greenstalk-linked-sheet');
+              setSheetSyncError(null);
             }
           }
           if (cfg.autoSync !== undefined) {
