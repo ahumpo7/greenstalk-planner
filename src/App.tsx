@@ -15,6 +15,7 @@ import {
   saveTowers,
 } from './utils/storage';
 import { formatRelativeDay, isTodayIso } from './utils/gardenHelpers';
+import { pushTowersToAppsScript } from './utils/sheetsHelpers';
 import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
@@ -43,9 +44,22 @@ export const App: React.FC = () => {
   const [towerModalMode, setTowerModalMode] = useState<'create' | 'edit' | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
 
+  const [sheetWebhookUrl, setSheetWebhookUrl] = useState<string>(
+    () => localStorage.getItem('greenstalk-sheet-webhook') || ''
+  );
+  const [autoSyncSheet, setAutoSyncSheet] = useState<boolean>(
+    () => localStorage.getItem('greenstalk-sheet-autosync') === 'true'
+  );
+
   useEffect(() => {
     saveTowers(towers);
-  }, [towers]);
+    if (autoSyncSheet && sheetWebhookUrl.trim()) {
+      const timer = globalThis.setTimeout(() => {
+        pushTowersToAppsScript(sheetWebhookUrl.trim(), towers).catch(() => {});
+      }, 1200);
+      return () => globalThis.clearTimeout(timer);
+    }
+  }, [towers, autoSyncSheet, sheetWebhookUrl]);
 
   useEffect(() => {
     saveSeasons(seasons);
@@ -413,6 +427,14 @@ export const App: React.FC = () => {
           setTowers(imported);
           setActiveTowerId(imported[0]?.id ?? '');
           setActiveTierIndex(0);
+        }}
+        sheetWebhookUrl={sheetWebhookUrl}
+        autoSyncSheet={autoSyncSheet}
+        onSaveSheetConfig={(url, auto) => {
+          setSheetWebhookUrl(url);
+          setAutoSyncSheet(auto);
+          localStorage.setItem('greenstalk-sheet-webhook', url);
+          localStorage.setItem('greenstalk-sheet-autosync', String(auto));
         }}
       />
     </div>

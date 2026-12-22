@@ -71,6 +71,79 @@ export function towersToTsv(towers: Tower[]): string {
     .join('\n');
 }
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function towersToStyledHtml(towers: Tower[]): string {
+  const rows = buildRows(towers);
+  const [header, ...body] = rows;
+
+  const ths = header
+    .map(
+      (h) =>
+        `<th style="background-color:#2D5A3C;color:#FFFFFF;font-weight:bold;padding:8px 10px;border:1px solid #1F402A;text-align:left;">${escapeHtml(h)}</th>`
+    )
+    .join('');
+
+  const trs = body
+    .map((row, idx) => {
+      const bg = idx % 2 === 0 ? '#FFFFFF' : '#F5F4EE';
+      const tds = row
+        .map((cell, cIdx) => {
+          const isReady = cIdx === 9 && cell === 'Ready!';
+          const style = isReady
+            ? `background-color:#E7EFE9;color:#1F402A;font-weight:bold;padding:6px 10px;border:1px solid #DCD8CA;`
+            : `background-color:${bg};color:#1E2920;padding:6px 10px;border:1px solid #DCD8CA;`;
+          return `<td style="${style}">${escapeHtml(cell)}</td>`;
+        })
+        .join('');
+      return `<tr>${tds}</tr>`;
+    })
+    .join('');
+
+  return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+}
+
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName('GreenStalk Plan') || ss.insertSheet('GreenStalk Plan');
+  sheet.clear();
+
+  var rows = data.rows || [];
+  if (rows.length > 0) {
+    sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+    sheet.setFrozenRows(1);
+
+    var header = sheet.getRange(1, 1, 1, rows[0].length);
+    header.setBackground('#2D5A3C').setFontColor('#FFFFFF').setFontWeight('bold');
+
+    if (rows.length > 1) {
+      var body = sheet.getRange(2, 1, rows.length - 1, rows[0].length);
+      body.applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREEN, false, false);
+    }
+    sheet.autoResizeColumns(1, rows[0].length);
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, count: rows.length }))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+export async function pushTowersToAppsScript(webhookUrl: string, towers: Tower[]): Promise<void> {
+  const rows = buildRows(towers);
+  await fetch(webhookUrl, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ rows }),
+  });
+}
+
 function parseCsvLine(line: string): string[] {
   const result: string[] = [];
   let cur = '';

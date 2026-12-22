@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, Check, Copy, Download, ExternalLink, FileSpreadsheet, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
+import { Archive, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileSpreadsheet, RefreshCw, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
 import { AppDialog } from './AppDialog';
 import { SeasonArchive, Tower } from '../types';
 import { buildSeedShoppingList } from '../utils/gardenHelpers';
 import { encodePlanToHash } from '../utils/storage';
-import { parseCsvToTowers, towersToCsv, towersToTsv } from '../utils/sheetsHelpers';
+import {
+  GOOGLE_APPS_SCRIPT_TEMPLATE,
+  parseCsvToTowers,
+  pushTowersToAppsScript,
+  towersToCsv,
+  towersToStyledHtml,
+  towersToTsv,
+} from '../utils/sheetsHelpers';
 
 interface GardenToolsDialogProps {
   open: boolean;
@@ -18,6 +25,9 @@ interface GardenToolsDialogProps {
   onRestoreSeason: (season: SeasonArchive) => void;
   onDeleteSeason: (id: string) => void;
   onImportTowers: (towers: Tower[]) => void;
+  sheetWebhookUrl: string;
+  autoSyncSheet: boolean;
+  onSaveSheetConfig: (url: string, autoSync: boolean) => void;
 }
 
 type ToolsTab = 'seeds' | 'sheets' | 'seasons' | 'backup';
@@ -34,11 +44,17 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   onRestoreSeason,
   onDeleteSeason,
   onImportTowers,
+  sheetWebhookUrl,
+  autoSyncSheet,
+  onSaveSheetConfig,
 }) => {
   const [tab, setTab] = useState<ToolsTab>('seeds');
   const [seasonName, setSeasonName] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedTsv, setCopiedTsv] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [showScriptHelp, setShowScriptHelp] = useState(false);
+  const [syncingNow, setSyncingNow] = useState(false);
   const [sheetUrl, setSheetUrl] = useState('');
   const [sheetStatus, setSheetStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -231,10 +247,99 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
 
       {tab === 'sheets' && (
         <div className="field-group" style={{ gap: '0.75rem' }}>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-            Send your tower plan straight to Google Sheets, or import a published Google Sheet CSV back into the app.
-          </p>
+          {/* Auto-Sync to Google Sheet */}
+          <div
+            style={{
+              padding: '0.75rem',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid #c3dec9',
+              background: '#edf5ef',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <span className="field-label" style={{ color: '#1f402a' }}>
+                Automatic Google Sheet Sync
+              </span>
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                onClick={() => setShowScriptHelp((s) => !s)}
+              >
+                <span>Setup Guide</span>
+                {showScriptHelp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            </div>
 
+            {showScriptHelp && (
+              <div style={{ fontSize: '0.78rem', color: '#1f402a', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <div>
+                  1. Open your Google Sheet → <strong>Extensions → Apps Script</strong>.<br />
+                  2. Paste the script below (it auto-creates &amp; formats the <strong>GreenStalk Plan</strong> tab).<br />
+                  3. Click <strong>Deploy → New deployment → Web app</strong> (Who has access: <strong>Anyone</strong>) and paste the Web App URL below.
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ alignSelf: 'flex-start', minHeight: 32, padding: '0.2rem 0.65rem', fontSize: '0.76rem' }}
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_TEMPLATE);
+                    setCopiedScript(true);
+                    setTimeout(() => setCopiedScript(false), 2500);
+                  }}
+                >
+                  {copiedScript ? 'Copied Apps Script ✓' : 'Copy Apps Script Code'}
+                </button>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              <input
+                type="url"
+                className="text-input"
+                aria-label="Google Apps Script Web App URL"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={sheetWebhookUrl}
+                onChange={(e) => onSaveSheetConfig(e.target.value, autoSyncSheet)}
+              />
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!sheetWebhookUrl.trim() || syncingNow}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}
+                onClick={async () => {
+                  if (!sheetWebhookUrl.trim()) return;
+                  setSyncingNow(true);
+                  setSheetStatus(null);
+                  try {
+                    await pushTowersToAppsScript(sheetWebhookUrl.trim(), towers);
+                    setSheetStatus('Synced & formatted in your Google Sheet!');
+                  } catch {
+                    setSheetStatus('Failed to reach Apps Script URL.');
+                  } finally {
+                    setSyncingNow(false);
+                  }
+                }}
+              >
+                <RefreshCw size={14} />
+                <span>{syncingNow ? 'Syncing...' : 'Sync Now'}</span>
+              </button>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={autoSyncSheet}
+                onChange={(e) => onSaveSheetConfig(sheetWebhookUrl, e.target.checked)}
+              />
+              <span>Automatically update Google Sheet whenever I make changes</span>
+            </label>
+          </div>
+
+          {/* Formatted Copy & Paste */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             <button
               type="button"
@@ -242,7 +347,18 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(towersToTsv(towers));
+                  const html = towersToStyledHtml(towers);
+                  const tsv = towersToTsv(towers);
+                  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+                    await navigator.clipboard.write([
+                      new ClipboardItem({
+                        'text/html': new Blob([html], { type: 'text/html' }),
+                        'text/plain': new Blob([tsv], { type: 'text/plain' }),
+                      }),
+                    ]);
+                  } else {
+                    await navigator.clipboard.writeText(tsv);
+                  }
                   setCopiedTsv(true);
                   setTimeout(() => setCopiedTsv(false), 2500);
                 } catch {
@@ -251,7 +367,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
               }}
             >
               {copiedTsv ? <Check size={16} /> : <Copy size={16} />}
-              <span>{copiedTsv ? 'Copied! Paste in Sheet' : 'Copy for Sheets'}</span>
+              <span>{copiedTsv ? 'Copied Styled Table!' : 'Copy Styled for Sheets'}</span>
             </button>
 
             <a
