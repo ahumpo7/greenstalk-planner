@@ -15,7 +15,7 @@ import {
   saveTowers,
 } from './utils/storage';
 import { formatRelativeDay, isTodayIso } from './utils/gardenHelpers';
-import { pushTowersToAppsScript } from './utils/sheetsHelpers';
+import { syncTowersToGoogleSheet } from './utils/googleSheetsApi';
 import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
@@ -44,22 +44,40 @@ export const App: React.FC = () => {
   const [towerModalMode, setTowerModalMode] = useState<'create' | 'edit' | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
 
-  const [sheetWebhookUrl, setSheetWebhookUrl] = useState<string>(
-    () => localStorage.getItem('greenstalk-sheet-webhook') || ''
+  const [googleClientId, setGoogleClientId] = useState<string>(
+    () => localStorage.getItem('greenstalk-google-client-id') || ''
   );
+  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
+  const [linkedSheet, setLinkedSheet] = useState<{
+    spreadsheetId: string;
+    sheetId: number;
+    spreadsheetUrl: string;
+  } | null>(() => {
+    try {
+      const raw = localStorage.getItem('greenstalk-linked-sheet');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [autoSyncSheet, setAutoSyncSheet] = useState<boolean>(
     () => localStorage.getItem('greenstalk-sheet-autosync') === 'true'
   );
 
   useEffect(() => {
     saveTowers(towers);
-    if (autoSyncSheet && sheetWebhookUrl.trim()) {
+    if (autoSyncSheet && googleAccessToken && linkedSheet) {
       const timer = globalThis.setTimeout(() => {
-        pushTowersToAppsScript(sheetWebhookUrl.trim(), towers).catch(() => {});
+        syncTowersToGoogleSheet(
+          googleAccessToken,
+          linkedSheet.spreadsheetId,
+          linkedSheet.sheetId,
+          towers
+        ).catch(() => {});
       }, 1200);
       return () => globalThis.clearTimeout(timer);
     }
-  }, [towers, autoSyncSheet, sheetWebhookUrl]);
+  }, [towers, autoSyncSheet, googleAccessToken, linkedSheet]);
 
   useEffect(() => {
     saveSeasons(seasons);
@@ -428,13 +446,30 @@ export const App: React.FC = () => {
           setActiveTowerId(imported[0]?.id ?? '');
           setActiveTierIndex(0);
         }}
-        sheetWebhookUrl={sheetWebhookUrl}
+        googleClientId={googleClientId}
+        googleAccessToken={googleAccessToken}
+        linkedSheet={linkedSheet}
         autoSyncSheet={autoSyncSheet}
-        onSaveSheetConfig={(url, auto) => {
-          setSheetWebhookUrl(url);
-          setAutoSyncSheet(auto);
-          localStorage.setItem('greenstalk-sheet-webhook', url);
-          localStorage.setItem('greenstalk-sheet-autosync', String(auto));
+        onSaveGoogleConfig={(cfg) => {
+          if (cfg.clientId !== undefined) {
+            setGoogleClientId(cfg.clientId);
+            localStorage.setItem('greenstalk-google-client-id', cfg.clientId);
+          }
+          if (cfg.accessToken !== undefined) {
+            setGoogleAccessToken(cfg.accessToken);
+          }
+          if (cfg.linkedSheet !== undefined) {
+            setLinkedSheet(cfg.linkedSheet);
+            if (cfg.linkedSheet) {
+              localStorage.setItem('greenstalk-linked-sheet', JSON.stringify(cfg.linkedSheet));
+            } else {
+              localStorage.removeItem('greenstalk-linked-sheet');
+            }
+          }
+          if (cfg.autoSync !== undefined) {
+            setAutoSyncSheet(cfg.autoSync);
+            localStorage.setItem('greenstalk-sheet-autosync', String(cfg.autoSync));
+          }
         }}
       />
     </div>

@@ -5,9 +5,13 @@ import { SeasonArchive, Tower } from '../types';
 import { buildSeedShoppingList } from '../utils/gardenHelpers';
 import { encodePlanToHash } from '../utils/storage';
 import {
-  GOOGLE_APPS_SCRIPT_TEMPLATE,
+  DEFAULT_GOOGLE_CLIENT_ID,
+  createGreenStalkSpreadsheet,
+  requestGoogleAccessToken,
+  syncTowersToGoogleSheet,
+} from '../utils/googleSheetsApi';
+import {
   parseCsvToTowers,
-  pushTowersToAppsScript,
   towersToCsv,
   towersToStyledHtml,
   towersToTsv,
@@ -25,9 +29,16 @@ interface GardenToolsDialogProps {
   onRestoreSeason: (season: SeasonArchive) => void;
   onDeleteSeason: (id: string) => void;
   onImportTowers: (towers: Tower[]) => void;
-  sheetWebhookUrl: string;
+  googleClientId: string;
+  googleAccessToken: string | null;
+  linkedSheet: { spreadsheetId: string; sheetId: number; spreadsheetUrl: string } | null;
   autoSyncSheet: boolean;
-  onSaveSheetConfig: (url: string, autoSync: boolean) => void;
+  onSaveGoogleConfig: (cfg: {
+    clientId?: string;
+    accessToken?: string | null;
+    linkedSheet?: { spreadsheetId: string; sheetId: number; spreadsheetUrl: string } | null;
+    autoSync?: boolean;
+  }) => void;
 }
 
 type ToolsTab = 'seeds' | 'sheets' | 'seasons' | 'backup';
@@ -44,20 +55,23 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   onRestoreSeason,
   onDeleteSeason,
   onImportTowers,
-  sheetWebhookUrl,
+  googleClientId,
+  googleAccessToken,
+  linkedSheet,
   autoSyncSheet,
-  onSaveSheetConfig,
+  onSaveGoogleConfig,
 }) => {
   const [tab, setTab] = useState<ToolsTab>('seeds');
   const [seasonName, setSeasonName] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedTsv, setCopiedTsv] = useState(false);
-  const [copiedScript, setCopiedScript] = useState(false);
-  const [showScriptHelp, setShowScriptHelp] = useState(false);
+  const [showOAuthSetup, setShowOAuthSetup] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
   const [sheetUrl, setSheetUrl] = useState('');
   const [sheetStatus, setSheetStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const effectiveClientId = DEFAULT_GOOGLE_CLIENT_ID || googleClientId.trim();
 
   const seedList = useMemo(() => buildSeedShoppingList(towers), [towers]);
 
@@ -247,96 +261,146 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
 
       {tab === 'sheets' && (
         <div className="field-group" style={{ gap: '0.75rem' }}>
-          {/* Auto-Sync to Google Sheet */}
+          {/* Google OAuth + Sheets API Sync */}
           <div
             style={{
-              padding: '0.75rem',
+              padding: '0.8rem',
               borderRadius: 'var(--radius-sm)',
               border: '1px solid #c3dec9',
               background: '#edf5ef',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.55rem',
+              gap: '0.6rem',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
               <span className="field-label" style={{ color: '#1f402a' }}>
-                Automatic Google Sheet Sync
+                Direct Google Sheets Sync
               </span>
-              <button
-                type="button"
-                className="btn"
-                style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                onClick={() => setShowScriptHelp((s) => !s)}
-              >
-                <span>Setup Guide</span>
-                {showScriptHelp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-            </div>
-
-            {showScriptHelp && (
-              <div style={{ fontSize: '0.78rem', color: '#1f402a', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                <div>
-                  1. Open your Google Sheet → <strong>Extensions → Apps Script</strong>.<br />
-                  2. Paste the script below and click <strong>Save</strong> (do <em>not</em> click Run on <code>doPost</code>).<br />
-                  3. Click <strong>Deploy → New deployment → Web app</strong> (Who has access: <strong>Anyone</strong>) and paste the Web App URL below.
-                </div>
+              {!DEFAULT_GOOGLE_CLIENT_ID && (
                 <button
                   type="button"
                   className="btn"
-                  style={{ alignSelf: 'flex-start', minHeight: 32, padding: '0.2rem 0.65rem', fontSize: '0.76rem' }}
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_TEMPLATE);
-                    setCopiedScript(true);
-                    setTimeout(() => setCopiedScript(false), 2500);
-                  }}
+                  style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  onClick={() => setShowOAuthSetup((s) => !s)}
                 >
-                  {copiedScript ? 'Copied Apps Script ✓' : 'Copy Apps Script Code'}
+                  <span>OAuth Setup</span>
+                  {showOAuthSetup ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 </button>
+              )}
+            </div>
+
+            {!DEFAULT_GOOGLE_CLIENT_ID && (showOAuthSetup || !effectiveClientId) && (
+              <div style={{ fontSize: '0.77rem', color: '#1f402a', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                <div>
+                  To enable 1-click <strong>Connect Google Account</strong> for everyone:
+                  <br />
+                  1. In Google Cloud Console, enable <strong>Google Sheets API</strong>.<br />
+                  2. Create an <strong>OAuth Client ID (Web application)</strong> with authorized JS origin{' '}
+                  <code>{window.location.origin}</code>.<br />
+                  3. Paste the Client ID below (or set <code>VITE_GOOGLE_CLIENT_ID</code> in the build).
+                </div>
+                <input
+                  type="text"
+                  className="text-input"
+                  aria-label="Google OAuth Client ID"
+                  placeholder="1234567890-abc...apps.googleusercontent.com"
+                  value={googleClientId}
+                  onChange={(e) => onSaveGoogleConfig({ clientId: e.target.value })}
+                />
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
-              <input
-                type="url"
-                className="text-input"
-                aria-label="Google Apps Script Web App URL"
-                placeholder="https://script.google.com/macros/s/.../exec"
-                value={sheetWebhookUrl}
-                onChange={(e) => onSaveSheetConfig(e.target.value, autoSyncSheet)}
-              />
+            {!googleAccessToken || !linkedSheet ? (
               <button
                 type="button"
                 className="btn primary"
-                disabled={!sheetWebhookUrl.trim() || syncingNow}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}
+                disabled={!effectiveClientId || syncingNow}
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
                 onClick={async () => {
-                  if (!sheetWebhookUrl.trim()) return;
+                  if (!effectiveClientId) return;
                   setSyncingNow(true);
                   setSheetStatus(null);
                   try {
-                    await pushTowersToAppsScript(sheetWebhookUrl.trim(), towers);
-                    setSheetStatus('Synced & formatted in your Google Sheet!');
-                  } catch {
-                    setSheetStatus('Failed to reach Apps Script URL.');
+                    const token = await requestGoogleAccessToken(effectiveClientId);
+                    const sheet = linkedSheet ?? (await createGreenStalkSpreadsheet(token));
+                    await syncTowersToGoogleSheet(token, sheet.spreadsheetId, sheet.sheetId, towers);
+                    onSaveGoogleConfig({ accessToken: token, linkedSheet: sheet });
+                    setSheetStatus('Connected & synced to your Google Sheet!');
+                  } catch (err) {
+                    setSheetStatus(err instanceof Error ? err.message : 'Google sign-in failed.');
                   } finally {
                     setSyncingNow(false);
                   }
                 }}
               >
-                <RefreshCw size={14} />
-                <span>{syncingNow ? 'Syncing...' : 'Sync Now'}</span>
+                <FileSpreadsheet size={16} />
+                <span>{syncingNow ? 'Connecting...' : 'Connect Google Account & Create Sheet'}</span>
               </button>
-            </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={syncingNow}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    onClick={async () => {
+                      setSyncingNow(true);
+                      setSheetStatus(null);
+                      try {
+                        let token = googleAccessToken;
+                        try {
+                          await syncTowersToGoogleSheet(token, linkedSheet.spreadsheetId, linkedSheet.sheetId, towers);
+                        } catch {
+                          token = await requestGoogleAccessToken(effectiveClientId);
+                          await syncTowersToGoogleSheet(token, linkedSheet.spreadsheetId, linkedSheet.sheetId, towers);
+                          onSaveGoogleConfig({ accessToken: token });
+                        }
+                        setSheetStatus('Google Sheet updated!');
+                      } catch (err) {
+                        setSheetStatus(err instanceof Error ? err.message : 'Sync failed.');
+                      } finally {
+                        setSyncingNow(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{syncingNow ? 'Syncing...' : 'Sync Now'}</span>
+                  </button>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={autoSyncSheet}
-                onChange={(e) => onSaveSheetConfig(sheetWebhookUrl, e.target.checked)}
-              />
-              <span>Automatically update Google Sheet whenever I make changes</span>
-            </label>
+                  <a
+                    href={linkedSheet.spreadsheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open My Sheet</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() =>
+                      onSaveGoogleConfig({ accessToken: null, linkedSheet: null, autoSync: false })
+                    }
+                  >
+                    Disconnect
+                  </button>
+                </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={autoSyncSheet}
+                    onChange={(e) => onSaveGoogleConfig({ autoSync: e.target.checked })}
+                  />
+                  <span>Automatically update Google Sheet when I make changes</span>
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Formatted Copy & Paste */}

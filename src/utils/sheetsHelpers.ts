@@ -26,7 +26,7 @@ function escapeCsvCell(val: string): string {
   return val;
 }
 
-function buildRows(towers: Tower[]): string[][] {
+export function buildRows(towers: Tower[]): string[][] {
   const rows: string[][] = [HEADERS];
   for (const tower of towers) {
     for (const tier of tower.tiers) {
