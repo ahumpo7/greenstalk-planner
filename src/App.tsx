@@ -790,6 +790,7 @@ export const App: React.FC = () => {
             Unofficial planner compatible with GreenStalk® vertical planters. Not affiliated with or endorsed by GardenWell Inc.
           </span>
           <span className="app-footer-links">
+            <a href="./privacy.html">Privacy</a>
             <a
               href="https://github.com/ahumpo7/greenstalk-planner/issues"
               target="_blank"
