@@ -18,7 +18,7 @@ function swVersionPlugin(): Plugin {
 }
 
 export default defineConfig({
-  base: '/greenstalk-planner/',
+  base: '/',
   plugins: [react(), swVersionPlugin()],
   build: {
     rollupOptions: {

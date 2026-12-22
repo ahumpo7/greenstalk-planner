@@ -313,7 +313,7 @@ export const PLANTS: PlantDefinition[] = [
     sun: 'any',
     recommendedTiers: 'top',
     daysToHarvest: '55–65d',
-    tip: 'Use GreenStalk plant supports on top tier.',
+    tip: 'Use plant supports or trellis clips on top tier.',
     varieties: [
       { id: 'sugar-ann', name: 'Sugar Ann (Dwarf)', daysToHarvest: '55d', notes: 'Compact 24" snap pea' },
       { id: 'sugar-daddy', name: 'Sugar Daddy', daysToHarvest: '65d', notes: 'Stringless snap pea' },

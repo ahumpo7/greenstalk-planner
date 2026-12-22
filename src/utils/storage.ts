@@ -65,7 +65,7 @@ export function createTower(params: {
   const count = params.tierCount ?? TOWER_MODELS[params.model].defaultTiers;
   return {
     id: `tower-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    name: params.name.trim() || 'My GreenStalk',
+    name: params.name.trim() || 'My Tower',
     model: params.model,
     colorId: params.colorId,
     customColor: params.customColor,

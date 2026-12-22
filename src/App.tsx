@@ -449,7 +449,7 @@ export const App: React.FC = () => {
                 <span className="brand-badge" style={{ background: activeColor.hex }} aria-hidden="true">
                   <Sprout size={18} />
                 </span>
-                GreenStalk Planner
+                TierGrow
               </h1>
 
               <div className="header-actions">
@@ -787,7 +787,7 @@ export const App: React.FC = () => {
 
         <footer className="app-footer">
           <span>
-            Unofficial planner compatible with GreenStalk vertical planters. Not affiliated with or endorsed by GardenWell Inc.
+            Unofficial planner compatible with GreenStalk® vertical planters. Not affiliated with or endorsed by GardenWell Inc.
           </span>
           <span className="app-footer-links">
             <a
