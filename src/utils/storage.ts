@@ -1,6 +1,8 @@
-import { Tower, TowerModel, TowerTier } from '../types';
+import { SeasonArchive, Tower, TowerModel, TowerTier } from '../types';
 
 const STORAGE_KEY = 'greenstalk-planner-v1';
+const SEASONS_KEY = 'greenstalk-seasons-v1';
+const CHECKLIST_KEY = 'greenstalk-seed-checks-v1';
 
 export const TOWER_MODELS: Record<
   TowerModel,
@@ -101,5 +103,72 @@ export function saveTowers(towers: Tower[]): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(towers));
   } catch {
     // Ignore quota errors gracefully
+  }
+}
+
+export function loadSeasons(): SeasonArchive[] {
+  try {
+    const raw = localStorage.getItem(SEASONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSeasons(seasons: SeasonArchive[]): void {
+  try {
+    localStorage.setItem(SEASONS_KEY, JSON.stringify(seasons));
+  } catch {
+    // Ignore quota errors gracefully
+  }
+}
+
+export function loadSeedChecklist(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(CHECKLIST_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSeedChecklist(checks: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(CHECKLIST_KEY, JSON.stringify(checks));
+  } catch {
+    // Ignore quota errors gracefully
+  }
+}
+
+export function encodePlanToHash(towers: Tower[]): string {
+  // Strip large photoDataUrls so the shareable URL stays compact
+  const compact = towers.map((t) => ({
+    ...t,
+    tiers: t.tiers.map((tier) => ({
+      ...tier,
+      pockets: tier.pockets.map(({ photoDataUrl: _omit, ...rest }) => rest),
+    })),
+  }));
+  const json = JSON.stringify(compact);
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return `#plan=${btoa(binary)}`;
+}
+
+export function decodePlanFromHash(hash: string): Tower[] | null {
+  try {
+    if (!hash.startsWith('#plan=')) return null;
+    const b64 = hash.slice('#plan='.length);
+    const binary = atob(b64);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
   }
 }

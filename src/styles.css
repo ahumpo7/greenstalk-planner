@@ -866,6 +866,118 @@ dialog::backdrop {
   background: #edf5ef;
 }
 
+/* Care Log Bar */
+.care-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.care-btn {
+  padding: 0.45rem 0.35rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.care-btn:hover {
+  background: #e4e1d3;
+}
+
+.care-btn:active {
+  transform: scale(0.97);
+}
+
+.care-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.care-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+/* Top-down Sun Compass & Pocket Badges */
+.topdown-compass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: transform 0.35s ease;
+  z-index: 1;
+}
+
+.compass-dir {
+  position: absolute;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.compass-n {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--accent);
+}
+
+.compass-s {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.compass-e {
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.compass-w {
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.pocket-harvest-pill {
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e7efe9;
+  color: #254d32;
+}
+
+.pocket-harvest-pill.ready {
+  background: #2d5a3c;
+  color: #ffffff;
+}
+
+.pocket-photo-badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-alt);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+}
+
 .btn {
   min-height: 40px;
   padding: 0.5rem 0.95rem;

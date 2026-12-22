@@ -1,17 +1,39 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Settings, Sprout } from 'lucide-react';
-import { Tower, PocketSlot, TowerModel } from './types';
+import { ClipboardList, Droplets, Plus, RotateCw, Settings, Sparkles, Sprout } from 'lucide-react';
+import { PocketSlot, SeasonArchive, Tower, TowerModel } from './types';
 import { TOWER_COLORS, resolveTowerColor } from './data/towerColors';
-import { TOWER_MODELS, createEmptyTiers, createTower, loadTowers, saveTowers } from './utils/storage';
+import {
+  TOWER_MODELS,
+  createEmptyTiers,
+  createTower,
+  decodePlanFromHash,
+  loadSeasons,
+  loadSeedChecklist,
+  loadTowers,
+  saveSeasons,
+  saveSeedChecklist,
+  saveTowers,
+} from './utils/storage';
+import { formatRelativeDay } from './utils/gardenHelpers';
 import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
 import { TowerModalDialog } from './components/TowerModalDialog';
+import { GardenToolsDialog } from './components/GardenToolsDialog';
 
 export const App: React.FC = () => {
-  const [towers, setTowers] = useState<Tower[]>(() => loadTowers());
-  const [activeTowerId, setActiveTowerId] = useState<string>(() => loadTowers()[0]?.id ?? '');
+  const [towers, setTowers] = useState<Tower[]>(() => {
+    const shared = decodePlanFromHash(window.location.hash);
+    if (shared) {
+      window.history.replaceState(null, '', window.location.pathname);
+      return shared;
+    }
+    return loadTowers();
+  });
+  const [activeTowerId, setActiveTowerId] = useState<string>(() => towers[0]?.id ?? '');
   const [activeTierIndex, setActiveTierIndex] = useState(0);
+  const [seasons, setSeasons] = useState<SeasonArchive[]>(() => loadSeasons());
+  const [seedChecks, setSeedChecks] = useState<Record<string, boolean>>(() => loadSeedChecklist());
 
   const [editingPocket, setEditingPocket] = useState<{
     tierIndex: number;
@@ -19,10 +41,19 @@ export const App: React.FC = () => {
   } | null>(null);
 
   const [towerModalMode, setTowerModalMode] = useState<'create' | 'edit' | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   useEffect(() => {
     saveTowers(towers);
   }, [towers]);
+
+  useEffect(() => {
+    saveSeasons(seasons);
+  }, [seasons]);
+
+  useEffect(() => {
+    saveSeedChecklist(seedChecks);
+  }, [seedChecks]);
 
   const activeTower = useMemo(
     () => towers.find((t) => t.id === activeTowerId) ?? towers[0],
@@ -139,6 +170,15 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="icon-btn"
+                onClick={() => setToolsOpen(true)}
+                aria-label="Garden tools, seed list, and backup"
+              >
+                <ClipboardList size={17} />
+                <span>Tools</span>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
                 onClick={() => setTowerModalMode('edit')}
                 aria-label="Tower settings"
               >
@@ -201,6 +241,46 @@ export const App: React.FC = () => {
             }
           />
 
+          <div className="care-bar" role="group" aria-label="Tower care log">
+            <button
+              type="button"
+              className="care-btn"
+              onClick={() =>
+                updateActiveTower((t) => ({ ...t, lastWatered: new Date().toISOString() }))
+              }
+            >
+              <Droplets size={15} style={{ color: '#2F7A78' }} />
+              <span className="care-label">Watered</span>
+              <span className="care-sub">{formatRelativeDay(activeTower.lastWatered)}</span>
+            </button>
+            <button
+              type="button"
+              className="care-btn"
+              onClick={() =>
+                updateActiveTower((t) => ({ ...t, lastFertilized: new Date().toISOString() }))
+              }
+            >
+              <Sparkles size={15} style={{ color: '#6B7B47' }} />
+              <span className="care-label">Fed</span>
+              <span className="care-sub">{formatRelativeDay(activeTower.lastFertilized)}</span>
+            </button>
+            <button
+              type="button"
+              className="care-btn"
+              onClick={() =>
+                updateActiveTower((t) => ({
+                  ...t,
+                  lastRotated: new Date().toISOString(),
+                  rotationDeg: ((t.rotationDeg ?? 0) + 90) % 360,
+                }))
+              }
+            >
+              <RotateCw size={15} style={{ color: '#C25E3E' }} />
+              <span className="care-label">Rotate 90°</span>
+              <span className="care-sub">{formatRelativeDay(activeTower.lastRotated)}</span>
+            </button>
+          </div>
+
           <div className="field-group">
             <span className="field-label">Tower Color ({activeColor.name})</span>
             <div className="color-strip" role="group" aria-label="Quick change tower color">
@@ -250,6 +330,7 @@ export const App: React.FC = () => {
       <PlantPickerDialog
         open={editingPocket !== null}
         tierNumber={editingPocket !== null ? editingPocket.tierIndex + 1 : 1}
+        totalTiers={activeTower.tiers.length}
         pocket={currentEditingPocketObj}
         onClose={() => setEditingPocket(null)}
         onSavePocket={handleSavePocket}
@@ -263,6 +344,43 @@ export const App: React.FC = () => {
         onClose={() => setTowerModalMode(null)}
         onSubmit={handleCreateOrEditTower}
         onDelete={handleDeleteActiveTower}
+      />
+
+      <GardenToolsDialog
+        open={toolsOpen}
+        towers={towers}
+        seasons={seasons}
+        seedChecks={seedChecks}
+        onClose={() => setToolsOpen(false)}
+        onToggleSeedCheck={(key) =>
+          setSeedChecks((prev) => ({ ...prev, [key]: !prev[key] }))
+        }
+        onClearSeedChecks={() => setSeedChecks({})}
+        onSaveSeason={(name) =>
+          setSeasons((prev) => [
+            {
+              id: `season-${Date.now()}`,
+              name,
+              savedAt: new Date().toISOString(),
+              towers: JSON.parse(JSON.stringify(towers)),
+            },
+            ...prev,
+          ])
+        }
+        onRestoreSeason={(season) => {
+          setTowers(JSON.parse(JSON.stringify(season.towers)));
+          setActiveTowerId(season.towers[0]?.id ?? '');
+          setActiveTierIndex(0);
+          setToolsOpen(false);
+        }}
+        onDeleteSeason={(id) =>
+          setSeasons((prev) => prev.filter((s) => s.id !== id))
+        }
+        onImportTowers={(imported) => {
+          setTowers(imported);
+          setActiveTowerId(imported[0]?.id ?? '');
+          setActiveTierIndex(0);
+        }}
       />
     </div>
   );

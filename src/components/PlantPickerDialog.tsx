@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, ChevronRight, Clock, Trash2 } from 'lucide-react';
 import { AppDialog } from './AppDialog';
 import { CATEGORY_LABELS, PLANTS, getPlantById } from '../data/plants';
 import { PlantCategory, PlantDefinition, PlantVariety, PocketSlot } from '../types';
+import { compressImageFile, getHarvestStatus, getPlacementWarning } from '../utils/gardenHelpers';
 
 interface PlantPickerDialogProps {
   open: boolean;
   tierNumber: number;
+  totalTiers: number;
   pocket: PocketSlot | null;
   onClose: () => void;
   onSavePocket: (updated: PocketSlot, applyToWholeTier?: boolean) => void;
@@ -17,6 +19,7 @@ const CUSTOM_EMOJIS = ['🌱', '🌿', '🍓', '🍅', '🥬', '🌶️', '🫑'
 export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
   open,
   tierNumber,
+  totalTiers,
   pocket,
   onClose,
   onSavePocket,
@@ -35,6 +38,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
   const [customEmoji, setCustomEmoji] = useState('🌱');
   const [notes, setNotes] = useState('');
   const [plantedDate, setPlantedDate] = useState('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (open && pocket) {
@@ -52,6 +56,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
       setCustomEmoji(pocket.customEmoji || '🌱');
       setNotes(pocket.notes || '');
       setPlantedDate(pocket.plantedDate || '');
+      setPhotoDataUrl(pocket.photoDataUrl);
     }
   }, [open, pocket]);
 
@@ -108,6 +113,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
           customEmoji: trimmed ? customEmoji : undefined,
           notes: notes.trim() || undefined,
           plantedDate: plantedDate || undefined,
+          photoDataUrl,
         },
         applyToWholeTier
       );
@@ -126,6 +132,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
         customEmoji: undefined,
         notes: notes.trim() || undefined,
         plantedDate: plantedDate || undefined,
+        photoDataUrl,
       },
       applyToWholeTier
     );
@@ -491,6 +498,84 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
+        </div>
+      </div>
+
+      {(() => {
+        const previewHarvest = getHarvestStatus({
+          pocketIndex: pocket.pocketIndex,
+          plantId: isCustomMode ? null : selectedPlantId,
+          varietyId: selectedVarietyId,
+          varietyName: customVarietyInput.trim() || selectedVarietyName,
+          customDays: customDaysInput.trim() || undefined,
+          customName: isCustomMode ? customName : undefined,
+          plantedDate: plantedDate || undefined,
+        });
+        const placementWarn = !isCustomMode
+          ? getPlacementWarning(getPlantById(selectedPlantId), tierNumber - 1, totalTiers)
+          : null;
+
+        return (
+          <>
+            {previewHarvest && (
+              <div className="tier-tip-banner" style={{ background: '#edf5ef', borderColor: '#c3dec9' }}>
+                <Clock size={15} style={{ flexShrink: 0, color: '#2D5A3C' }} />
+                <span>
+                  Harvest progress: <strong>{previewHarvest.label}</strong> ({previewHarvest.elapsedDays} of ~{previewHarvest.targetDays} days · {previewHarvest.progressPct}%)
+                </span>
+              </div>
+            )}
+            {placementWarn && (
+              <div className="tier-tip-banner" style={{ background: '#fff8e8', borderColor: '#edd498' }}>
+                <AlertTriangle size={15} style={{ flexShrink: 0, color: '#B8760A' }} />
+                <span>{placementWarn}</span>
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      <div className="field-group">
+        <span className="field-label">Growth Photo (optional)</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+          <label className="btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' }}>
+            <Camera size={16} />
+            <span>{photoDataUrl ? 'Replace Photo' : 'Add Photo'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const dataUrl = await compressImageFile(file);
+                  setPhotoDataUrl(dataUrl);
+                } catch {
+                  // Ignore unreadable image
+                }
+              }}
+            />
+          </label>
+          {photoDataUrl && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <img
+                src={photoDataUrl}
+                alt="Pocket growth"
+                style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }}
+              />
+              <button
+                type="button"
+                className="btn danger"
+                style={{ minHeight: 36, padding: '0.25rem 0.6rem' }}
+                onClick={() => setPhotoDataUrl(undefined)}
+                aria-label="Remove photo"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </AppDialog>

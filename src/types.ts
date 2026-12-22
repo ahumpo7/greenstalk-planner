@@ -29,6 +29,7 @@ export interface PocketSlot {
   customEmoji?: string;
   plantedDate?: string;
   notes?: string;
+  photoDataUrl?: string;
 }
 
 export interface TowerTier {
@@ -47,6 +48,17 @@ export interface Tower {
   customColor?: string;
   tiers: TowerTier[];
   createdAt: string;
+  lastWatered?: string;
+  lastFertilized?: string;
+  lastRotated?: string;
+  rotationDeg?: number;
+}
+
+export interface SeasonArchive {
+  id: string;
+  name: string;
+  savedAt: string;
+  towers: Tower[];
 }
 
 export interface TowerColorPreset {

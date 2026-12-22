@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Compass, Plus, Sparkles, Sun } from 'lucide-react';
 import { PocketSlot, Tower, TowerColorPreset } from '../types';
 import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
+import { getHarvestStatus, getPlacementWarning, getTierCompanionNotes } from '../utils/gardenHelpers';
 
 interface LevelCarouselProps {
   tower: Tower;
@@ -169,6 +170,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
     const name = getPocketDisplayName(pocket);
     const emoji = pocket.customEmoji || plant?.emoji;
     const days = pocket.customDays || variety?.daysToHarvest || plant?.daysToHarvest;
+    const harvest = getHarvestStatus(pocket);
 
     if (!name) {
       return (
@@ -181,11 +183,22 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
 
     return (
       <>
+        {pocket.photoDataUrl && (
+          <span className="pocket-photo-badge" title="Has growth photo" aria-hidden="true">
+            <Camera size={10} />
+          </span>
+        )}
         <span className="pocket-emoji" aria-hidden="true">
           {emoji || '🌱'}
         </span>
         <span className="pocket-plant-name">{name}</span>
-        {days && <span className="pocket-note-dot">{days}</span>}
+        {harvest ? (
+          <span className={`pocket-harvest-pill ${harvest.isReady ? 'ready' : ''}`}>
+            {harvest.label}
+          </span>
+        ) : (
+          days && <span className="pocket-note-dot">{days}</span>
+        )}
       </>
     );
   }
@@ -275,6 +288,21 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                   }
                 >
                   <div className="topdown-ring" aria-label={`Top-down view of Tier ${tier.tierNumber}`}>
+                    {/* Sun/Rotation Compass */}
+                    <div
+                      className="topdown-compass"
+                      style={{ transform: `rotate(${tower.rotationDeg ?? 0}deg)` }}
+                      aria-hidden="true"
+                      title="Tower orientation (rotates 90° when you log a rotation)"
+                    >
+                      <span className="compass-dir compass-n">
+                        <Compass size={11} /> N
+                      </span>
+                      <span className="compass-dir compass-e">E</span>
+                      <span className="compass-dir compass-s">S</span>
+                      <span className="compass-dir compass-w">W</span>
+                    </div>
+
                     {/* Outer planter shell */}
                     <div className="topdown-shell" aria-hidden="true" />
                     {/* Center watering column */}
@@ -319,6 +347,30 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                     <Sun size={16} style={{ flexShrink: 0, color: '#C98A1C' }} />
                     <span>{getTierTip(idx, totalTiers)}</span>
                   </div>
+
+                  {(() => {
+                    const companionNotes = getTierCompanionNotes(tier);
+                    const warnings = tier.pockets
+                      .map((p) => getPlacementWarning(getPlantById(p.plantId), idx, totalTiers))
+                      .filter(Boolean) as string[];
+                    const uniqueWarnings = Array.from(new Set(warnings));
+                    return (
+                      <>
+                        {companionNotes.slice(0, 2).map((note, i) => (
+                          <div key={i} className="tier-tip-banner" style={{ background: '#edf5ef', borderColor: '#c3dec9' }}>
+                            <Sparkles size={15} style={{ flexShrink: 0, color: '#2D5A3C' }} />
+                            <span>{note}</span>
+                          </div>
+                        ))}
+                        {uniqueWarnings.slice(0, 1).map((warn, i) => (
+                          <div key={i} className="tier-tip-banner" style={{ background: '#fff8e8', borderColor: '#edd498' }}>
+                            <AlertTriangle size={15} style={{ flexShrink: 0, color: '#B8760A' }} />
+                            <span>{warn}</span>
+                          </div>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             );
