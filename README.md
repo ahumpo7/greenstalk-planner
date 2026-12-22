@@ -22,6 +22,8 @@ To enable one-click Google Sheets sign-in locally, create a `.env.local` file wi
 
 ```bash
 VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+# Optional: shows a "Support This Project" link in the footer
+# VITE_SUPPORT_URL=https://ko-fi.com/yourhandle
 ```
 
 ## Scripts
@@ -34,4 +36,6 @@ VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 | `npm test` | Run Vitest unit tests |
 
 ## Deployment
-Pushes to `main` automatically run `.github/workflows/deploy.yml` to typecheck, test, build with `VITE_GOOGLE_CLIENT_ID` from GitHub Actions repository variables, and deploy to GitHub Pages.
+Pushes to `main` automatically run `.github/workflows/deploy.yml` to typecheck, test, build with `VITE_GOOGLE_CLIENT_ID` (and optional `VITE_SUPPORT_URL`) from GitHub Actions repository variables, and deploy to GitHub Pages.
+
+*Unofficial planner compatible with GreenStalk vertical planters. Not affiliated with or endorsed by GardenWell Inc.*

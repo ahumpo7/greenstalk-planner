@@ -288,15 +288,9 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
               <button
                 key={em}
                 type="button"
-                className="icon-btn"
-                style={{
-                  minWidth: 40,
-                  minHeight: 40,
-                  padding: 0,
-                  borderWidth: customEmoji === em ? 2 : 1,
-                  borderColor: customEmoji === em ? 'var(--accent)' : 'var(--border)',
-                  background: customEmoji === em ? '#edf5ef' : 'var(--surface)',
-                }}
+                className="icon-btn emoji-pick-btn"
+                aria-pressed={customEmoji === em}
+                style={{ minWidth: 40, minHeight: 40, padding: 0 }}
                 onClick={() => setCustomEmoji(em)}
               >
                 {em}
@@ -551,22 +545,22 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
         return (
           <>
             {previewHarvest && (
-              <div className="tier-tip-banner" style={{ background: '#edf5ef', borderColor: '#c3dec9' }}>
-                <Clock size={15} style={{ flexShrink: 0, color: '#2D5A3C' }} />
+              <div className="tier-tip-banner is-success">
+                <Clock size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                 <span>
                   Harvest progress: <strong>{previewHarvest.label}</strong> ({previewHarvest.elapsedDays} of ~{previewHarvest.targetDays} days · {previewHarvest.progressPct}%)
                 </span>
               </div>
             )}
             {frostNote && (
-              <div className="tier-tip-banner" style={{ background: '#eef7fb', borderColor: '#bddbe8' }}>
-                <Snowflake size={15} style={{ flexShrink: 0, color: '#2B6E8C' }} />
+              <div className="tier-tip-banner is-frost">
+                <Snowflake size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                 <span>{frostNote}</span>
               </div>
             )}
             {placementWarn && (
-              <div className="tier-tip-banner" style={{ background: '#fff8e8', borderColor: '#edd498' }}>
-                <AlertTriangle size={15} style={{ flexShrink: 0, color: '#B8760A' }} />
+              <div className="tier-tip-banner is-warning">
+                <AlertTriangle size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                 <span>{placementWarn}</span>
               </div>
             )}

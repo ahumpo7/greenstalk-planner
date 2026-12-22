@@ -517,23 +517,7 @@ export const App: React.FC = () => {
         </header>
 
         {storageWarning && (
-          <div
-            role="alert"
-            style={{
-              margin: '0.75rem auto 0',
-              width: 'min(100% - 1.5rem, 1120px)',
-              padding: '0.65rem 0.9rem',
-              borderRadius: 'var(--radius-sm)',
-              background: '#fdf2ee',
-              border: '1px solid #e7bfb1',
-              color: '#7f2f19',
-              fontSize: '0.84rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.75rem',
-            }}
-          >
+          <div role="alert" className="storage-alert">
             <span>{storageWarning}</span>
             <button
               type="button"
@@ -800,6 +784,30 @@ export const App: React.FC = () => {
             </button>
           </div>
         )}
+
+        <footer className="app-footer">
+          <span>
+            Unofficial planner compatible with GreenStalk vertical planters. Not affiliated with or endorsed by GardenWell Inc.
+          </span>
+          <span className="app-footer-links">
+            <a
+              href="https://github.com/ahumpo7/greenstalk-planner/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Send Feedback
+            </a>
+            {import.meta.env.VITE_SUPPORT_URL && (
+              <a
+                href={import.meta.env.VITE_SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Support This Project
+              </a>
+            )}
+          </span>
+        </footer>
 
         <PlantPickerDialog
           open={editingPocket !== null}

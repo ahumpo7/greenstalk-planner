@@ -512,26 +512,26 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                     return (
                       <>
                         {companionNotes.slice(0, 2).map((note, i) => (
-                          <div key={`c-${i}`} className="tier-tip-banner" style={{ background: '#edf5ef', borderColor: '#c3dec9' }}>
-                            <Sparkles size={15} style={{ flexShrink: 0, color: '#2D5A3C' }} />
+                          <div key={`c-${i}`} className="tier-tip-banner is-success">
+                            <Sparkles size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                             <span>{note}</span>
                           </div>
                         ))}
                         {rotationNotes.slice(0, 1).map((note, i) => (
-                          <div key={`r-${i}`} className="tier-tip-banner" style={{ background: '#eef3f9', borderColor: '#c3d3e8' }}>
-                            <RefreshCw size={15} style={{ flexShrink: 0, color: '#3B608C' }} />
+                          <div key={`r-${i}`} className="tier-tip-banner is-rotation">
+                            <RefreshCw size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                             <span>{note}</span>
                           </div>
                         ))}
                         {uniqueFrost.slice(0, 1).map((note, i) => (
-                          <div key={`f-${i}`} className="tier-tip-banner" style={{ background: '#eef7fb', borderColor: '#bddbe8' }}>
-                            <Snowflake size={15} style={{ flexShrink: 0, color: '#2B6E8C' }} />
+                          <div key={`f-${i}`} className="tier-tip-banner is-frost">
+                            <Snowflake size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                             <span>{note}</span>
                           </div>
                         ))}
                         {uniqueWarnings.slice(0, 1).map((warn, i) => (
-                          <div key={`w-${i}`} className="tier-tip-banner" style={{ background: '#fff8e8', borderColor: '#edd498' }}>
-                            <AlertTriangle size={15} style={{ flexShrink: 0, color: '#B8760A' }} />
+                          <div key={`w-${i}`} className="tier-tip-banner is-warning">
+                            <AlertTriangle size={15} className="banner-icon" style={{ flexShrink: 0 }} />
                             <span>{warn}</span>
                           </div>
                         ))}
