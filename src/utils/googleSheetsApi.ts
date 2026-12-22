@@ -1,5 +1,5 @@
 import { Tower } from '../types';
-import { buildRows } from './sheetsHelpers';
+import { buildRows, parseRowsToTowers } from './sheetsHelpers';
 
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -137,7 +137,7 @@ export async function syncTowersToGoogleSheet(
   towers: Tower[]
 ): Promise<void> {
   const rows = buildRows(towers);
-  const colCount = rows[0]?.length ?? 13;
+  const colCount = rows[0]?.length ?? 14;
 
   // 1. Clear existing values
   await sheetsFetch(
@@ -203,4 +203,18 @@ export async function syncTowersToGoogleSheet(
       }),
     }
   );
+}
+
+export async function pullTowersFromGoogleSheet(
+  accessToken: string,
+  spreadsheetId: string
+): Promise<Tower[]> {
+  const data = await sheetsFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent("'GreenStalk Plan'!A:Z")}`,
+    accessToken
+  );
+  const rows: string[][] = Array.isArray(data?.values)
+    ? data.values.map((row: unknown[]) => row.map((cell) => String(cell ?? '').trim()))
+    : [];
+  return parseRowsToTowers(rows);
 }

@@ -1,5 +1,5 @@
 import { Tower } from '../types';
-import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
+import { PLANTS, getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
 import { createEmptyTiers } from './storage';
 import { getHarvestStatus } from './gardenHelpers';
 
@@ -17,6 +17,7 @@ const HEADERS = [
   'Notes',
   'Last Watered',
   'Last Fertilized',
+  'Last Rotated',
 ];
 
 function escapeCsvCell(val: string): string {
@@ -52,6 +53,7 @@ export function buildRows(towers: Tower[]): string[][] {
           pocket.notes || '',
           tower.lastWatered ? tower.lastWatered.slice(0, 10) : '',
           tower.lastFertilized ? tower.lastFertilized.slice(0, 10) : '',
+          tower.lastRotated ? tower.lastRotated.slice(0, 10) : '',
         ]);
       }
     }
@@ -137,14 +139,84 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
-export function parseCsvToTowers(csvText: string): Tower[] {
-  const lines = csvText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) return [];
+function normalizeCareDate(raw?: string): string | undefined {
+  const val = raw?.trim();
+  if (!val) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    return `${val}T12:00:00`;
+  }
+  return Number.isNaN(new Date(val).getTime()) ? undefined : val;
+}
 
-  const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+function defaultTierCountForModel(model: Tower['model'], maxTier: number): number {
+  if (model === 'leaf-7') return Math.max(maxTier, 7);
+  if (model === 'original-4') return Math.max(maxTier, 4);
+  if (model === 'custom') return Math.max(2, maxTier);
+  return Math.max(maxTier, 5);
+}
+
+function matchCatalogPlant(plantType: string, varietyOrName: string, days: string) {
+  const normType = plantType.trim().toLowerCase();
+  const normVar = varietyOrName.trim().toLowerCase();
+
+  if (normType === 'custom') {
+    return {
+      plantId: null,
+      customName: varietyOrName || 'Custom Plant',
+      customEmoji: '🌱',
+      customDays: days || undefined,
+    };
+  }
+
+  let matchedPlant = normType
+    ? PLANTS.find((p) => p.name.toLowerCase() === normType || p.id.toLowerCase() === normType)
+    : undefined;
+
+  if (!matchedPlant && normVar) {
+    matchedPlant = PLANTS.find(
+      (p) =>
+        p.name.toLowerCase() === normVar ||
+        p.id.toLowerCase() === normVar ||
+        p.varieties.some((v) => v.name.toLowerCase() === normVar || v.id.toLowerCase() === normVar)
+    );
+  }
+
+  if (!matchedPlant) {
+    return {
+      plantId: null,
+      customName: varietyOrName || plantType,
+      customEmoji: '🌱',
+      customDays: days || undefined,
+    };
+  }
+
+  const matchedVariety = normVar
+    ? matchedPlant.varieties.find(
+        (v) => v.name.toLowerCase() === normVar || v.id.toLowerCase() === normVar
+      )
+    : undefined;
+
+  if (matchedVariety) {
+    return {
+      plantId: matchedPlant.id,
+      varietyId: matchedVariety.id,
+      varietyName: matchedVariety.name,
+      customDays: days && days !== matchedVariety.daysToHarvest ? days : undefined,
+    };
+  }
+
+  const hasCustomVariety = Boolean(normVar) && normVar !== matchedPlant.name.toLowerCase();
+  return {
+    plantId: matchedPlant.id,
+    varietyName: hasCustomVariety ? varietyOrName : undefined,
+    customDays: days && days !== matchedPlant.daysToHarvest ? days : undefined,
+  };
+}
+
+export function parseRowsToTowers(rows: string[][]): Tower[] {
+  if (rows.length < 2) return [];
+
+  const header = rows[0].map((h) => h.trim().toLowerCase());
   const idxOf = (name: string) => header.findIndex((h) => h.includes(name));
 
   const iTower = idxOf('tower');
@@ -157,9 +229,12 @@ export function parseCsvToTowers(csvText: string): Tower[] {
   const iDays = idxOf('days');
   const iDate = idxOf('planted date');
   const iNotes = idxOf('notes');
+  const iWatered = idxOf('last watered');
+  const iFertilized = idxOf('last fertilized');
+  const iRotated = idxOf('last rotated');
 
   if (iTower === -1 || iTier === -1 || iPocket === -1) {
-    throw new Error('CSV must include Tower, Tier, and Pocket columns.');
+    throw new Error('Sheet must include Tower, Tier, and Pocket columns.');
   }
 
   const towerMap = new Map<
@@ -169,6 +244,9 @@ export function parseCsvToTowers(csvText: string): Tower[] {
       model: Tower['model'];
       colorId: string;
       maxTier: number;
+      lastWatered?: string;
+      lastFertilized?: string;
+      lastRotated?: string;
       slots: {
         tierNum: number;
         pocketNum: number;
@@ -181,42 +259,55 @@ export function parseCsvToTowers(csvText: string): Tower[] {
     }
   >();
 
-  for (let r = 1; r < lines.length; r++) {
-    const cols = parseCsvLine(lines[r]);
-    const tName = cols[iTower] || 'My GreenStalk';
+  for (let r = 1; r < rows.length; r++) {
+    const cols = rows[r];
+    if (!cols || cols.every((c) => !c?.trim())) continue;
+
+    const tName = (cols[iTower] || 'My GreenStalk').trim();
     const tierNum = Math.max(1, Math.min(7, parseInt(cols[iTier] || '1', 10) || 1));
     const pocketNum = Math.max(1, Math.min(6, parseInt(cols[iPocket] || '1', 10) || 1));
 
     let entry = towerMap.get(tName);
     if (!entry) {
-      const rawModel = (iModel >= 0 ? cols[iModel] : '') as Tower['model'];
+      const rawModel = (iModel >= 0 ? cols[iModel]?.trim() : '') as Tower['model'];
       const validModel: Tower['model'] = ['original-5', 'leaf-7', 'original-4', 'leaf-5', 'custom'].includes(rawModel)
         ? rawModel
         : 'original-5';
       entry = {
         name: tName,
         model: validModel,
-        colorId: (iColor >= 0 && cols[iColor]) || 'evergreen',
+        colorId: (iColor >= 0 && cols[iColor]?.trim()) || 'evergreen',
         maxTier: tierNum,
         slots: [],
       };
       towerMap.set(tName, entry);
     }
+
+    if (!entry.lastWatered && iWatered >= 0) {
+      entry.lastWatered = normalizeCareDate(cols[iWatered]);
+    }
+    if (!entry.lastFertilized && iFertilized >= 0) {
+      entry.lastFertilized = normalizeCareDate(cols[iFertilized]);
+    }
+    if (!entry.lastRotated && iRotated >= 0) {
+      entry.lastRotated = normalizeCareDate(cols[iRotated]);
+    }
+
     entry.maxTier = Math.max(entry.maxTier, tierNum);
     entry.slots.push({
       tierNum,
       pocketNum,
-      plantType: iType >= 0 ? cols[iType] || '' : '',
-      variety: iVariety >= 0 ? cols[iVariety] || '' : '',
-      days: iDays >= 0 ? cols[iDays] || '' : '',
-      date: iDate >= 0 ? cols[iDate] || '' : '',
-      notes: iNotes >= 0 ? cols[iNotes] || '' : '',
+      plantType: iType >= 0 ? (cols[iType] || '').trim() : '',
+      variety: iVariety >= 0 ? (cols[iVariety] || '').trim() : '',
+      days: iDays >= 0 ? (cols[iDays] || '').trim() : '',
+      date: iDate >= 0 ? (cols[iDate] || '').trim() : '',
+      notes: iNotes >= 0 ? (cols[iNotes] || '').trim() : '',
     });
   }
 
   const towers: Tower[] = [];
   for (const entry of towerMap.values()) {
-    const tierCount = Math.max(entry.maxTier, entry.model === 'leaf-7' ? 7 : 5);
+    const tierCount = defaultTierCountForModel(entry.model, entry.maxTier);
     const tiers = createEmptyTiers(tierCount);
 
     for (const s of entry.slots) {
@@ -225,10 +316,7 @@ export function parseCsvToTowers(csvText: string): Tower[] {
       if (!pocket) continue;
 
       if (s.variety || s.plantType) {
-        pocket.plantId = null;
-        pocket.customName = s.variety || s.plantType;
-        pocket.customEmoji = '🌱';
-        pocket.customDays = s.days || undefined;
+        Object.assign(pocket, matchCatalogPlant(s.plantType, s.variety, s.days));
       }
       pocket.plantedDate = s.date || undefined;
       pocket.notes = s.notes || undefined;
@@ -241,8 +329,20 @@ export function parseCsvToTowers(csvText: string): Tower[] {
       colorId: entry.colorId,
       tiers,
       createdAt: new Date().toISOString(),
+      lastWatered: entry.lastWatered,
+      lastFertilized: entry.lastFertilized,
+      lastRotated: entry.lastRotated,
     });
   }
 
   return towers;
+}
+
+export function parseCsvToTowers(csvText: string): Tower[] {
+  const lines = csvText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+  return parseRowsToTowers(lines.map(parseCsvLine));
 }

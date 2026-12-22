@@ -98,11 +98,12 @@ export function loadTowers(): Tower[] {
   return createStarterTowers();
 }
 
-export function saveTowers(towers: Tower[]): void {
+export function saveTowers(towers: Tower[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(towers));
+    return true;
   } catch {
-    // Ignore quota errors gracefully
+    return false;
   }
 }
 
@@ -117,11 +118,12 @@ export function loadSeasons(): SeasonArchive[] {
   }
 }
 
-export function saveSeasons(seasons: SeasonArchive[]): void {
+export function saveSeasons(seasons: SeasonArchive[]): boolean {
   try {
     localStorage.setItem(SEASONS_KEY, JSON.stringify(seasons));
+    return true;
   } catch {
-    // Ignore quota errors gracefully
+    return false;
   }
 }
 
@@ -135,11 +137,12 @@ export function loadSeedChecklist(): Record<string, boolean> {
   }
 }
 
-export function saveSeedChecklist(checks: Record<string, boolean>): void {
+export function saveSeedChecklist(checks: Record<string, boolean>): boolean {
   try {
     localStorage.setItem(CHECKLIST_KEY, JSON.stringify(checks));
+    return true;
   } catch {
-    // Ignore quota errors gracefully
+    return false;
   }
 }
 
