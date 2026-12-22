@@ -3,7 +3,7 @@ import { Plus, Settings, Sprout } from 'lucide-react';
 import { Tower, PocketSlot, TowerModel } from './types';
 import { TOWER_COLORS, resolveTowerColor } from './data/towerColors';
 import { TOWER_MODELS, createEmptyTiers, createTower, loadTowers, saveTowers } from './utils/storage';
-import { TowerStackVisual } from './components/TowerStackVisual';
+import { Tower3DView } from './components/Tower3DView';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
 import { TowerModalDialog } from './components/TowerModalDialog';
@@ -191,11 +191,14 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <TowerStackVisual
+          <Tower3DView
             tower={activeTower}
             color={activeColor}
             activeTierIndex={activeTierIndex}
             onSelectTier={setActiveTierIndex}
+            onSelectPocket={(tierIdx, pocketIdx) =>
+              setEditingPocket({ tierIndex: tierIdx, pocketIndex: pocketIdx })
+            }
           />
 
           <div className="field-group">

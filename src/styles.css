@@ -305,16 +305,57 @@ button {
   cursor: pointer;
 }
 
-/* Interactive Stack SVG Wrapper */
-.stack-visual-wrap {
+/* Interactive 3D Tower Wrapper */
+.tower-3d-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.5rem 0.25rem;
-  background: linear-gradient(180deg, #f8f7f2 0%, #efede3 100%);
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: radial-gradient(circle at 50% 35%, #ffffff 0%, #edeae0 100%);
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
+}
+
+.tower-3d-canvas {
+  width: 100%;
+  height: 360px;
+  cursor: grab;
+  touch-action: pan-y;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.tower-3d-canvas:active {
+  cursor: grabbing;
+}
+
+.tower-3d-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.tower-3d-btn {
+  min-width: 38px;
+  min-height: 36px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.tower-3d-btn[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
 }
 
 .stack-hint {
