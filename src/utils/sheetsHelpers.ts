@@ -109,7 +109,18 @@ export function towersToStyledHtml(towers: Tower[]): string {
   return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
 }
 
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doGet() {
+  return ContentService.createTextOutput('GreenStalk Sync Web App is active!')
+    .setMimeType(ContentService.MimeType.TEXT);
+}
+
+function doPost(e) {
+  if (!e || !e.postData || !e.postData.contents) {
+    return ContentService.createTextOutput(
+      JSON.stringify({ ok: false, error: 'Deploy as Web App and sync from GreenStalk Planner (do not Run doPost directly).' })
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
+
   var data = JSON.parse(e.postData.contents);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName('GreenStalk Plan') || ss.insertSheet('GreenStalk Plan');

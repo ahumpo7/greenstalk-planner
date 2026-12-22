@@ -278,7 +278,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
               <div style={{ fontSize: '0.78rem', color: '#1f402a', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                 <div>
                   1. Open your Google Sheet → <strong>Extensions → Apps Script</strong>.<br />
-                  2. Paste the script below (it auto-creates &amp; formats the <strong>GreenStalk Plan</strong> tab).<br />
+                  2. Paste the script below and click <strong>Save</strong> (do <em>not</em> click Run on <code>doPost</code>).<br />
                   3. Click <strong>Deploy → New deployment → Web app</strong> (Who has access: <strong>Anyone</strong>) and paste the Web App URL below.
                 </div>
                 <button
