@@ -57,13 +57,16 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
     const scene = new THREE.Scene();
 
     const tierCount = tower.tiers.length;
-    const tierHeight = 0.92;
-    const totalHeight = tierCount * tierHeight + 1.1;
+    const tierHeight = 0.84;
+    const totalSpan = tierCount * tierHeight + 1.55; // includes reservoir + base + top sprites
 
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-    const camDist = Math.max(6.2, tierCount * 1.18 + 1.8);
-    camera.position.set(0, totalHeight * 0.12 + 1.4, camDist);
-    camera.lookAt(0, 0, 0);
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+    const fovRad = THREE.MathUtils.degToRad(camera.fov);
+    const fitDist = (totalSpan / 2) / Math.tan(fovRad / 2);
+    // Account for narrow/portrait aspect ratios if needed, plus comfortable margin
+    const camDist = Math.max(7.2, fitDist * 1.18);
+    camera.position.set(0, totalSpan * 0.1 + 0.9, camDist);
+    camera.lookAt(0, -0.05, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -159,10 +162,13 @@ export const Tower3DView: React.FC<Tower3DViewProps> = ({
     disposableMaterials.push(foliageMat);
 
     // Build Tiers Top (0) to Bottom (N-1)
+    // Real GreenStalk tiers are staggered 30° (PI/6) on alternating levels so plants have room to grow
     tower.tiers.forEach((tier, tIdx) => {
       const tierY = yTop - tIdx * tierHeight - tierHeight / 2;
+      const tierOffsetAngle = (tIdx % 2) * (Math.PI / 6);
       const tierGroup = new THREE.Group();
       tierGroup.position.y = tierY;
+      tierGroup.rotation.y = tierOffsetAngle;
       towerGroup.add(tierGroup);
 
       // Hexagonal GreenStalk tier body

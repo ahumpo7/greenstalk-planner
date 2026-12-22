@@ -266,18 +266,41 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                   style={
                     {
                       '--tower-color': color.hex,
+                      '--tower-shade': color.shadeHex,
+                      '--tower-highlight': color.highlightHex,
                       '--tower-text': color.textOnColor === 'dark' ? '#1E2920' : '#FFFFFF',
                     } as React.CSSProperties
                   }
                 >
-                  <div className="pocket-ring-grid">
-                    {tier.pockets.map((pocket) => {
+                  <div className="topdown-ring" aria-label={`Top-down view of Tier ${tier.tierNumber}`}>
+                    {/* Outer planter shell */}
+                    <div className="topdown-shell" aria-hidden="true" />
+                    {/* Center watering column */}
+                    <div className="topdown-center-hub" aria-hidden="true">
+                      <span className="topdown-hub-tier">Tier {tier.tierNumber}</span>
+                      <span className="topdown-hub-sub">
+                        {idx % 2 === 1 ? '30° offset' : 'Top-down'}
+                      </span>
+                    </div>
+
+                    {tier.pockets.map((pocket, pIdx) => {
                       const isEmpty = !pocket.plantId && !pocket.customName;
+                      // Stagger alternating tiers by 30° just like a real GreenStalk tower
+                      const angleDeg = -90 + pIdx * 60 + (idx % 2) * 30;
+                      const angleRad = (angleDeg * Math.PI) / 180;
+                      const radiusPct = 34.5;
+                      const leftPct = 50 + radiusPct * Math.cos(angleRad);
+                      const topPct = 50 + radiusPct * Math.sin(angleRad);
+
                       return (
                         <button
                           key={pocket.pocketIndex}
                           type="button"
-                          className={`pocket-card ${isEmpty ? 'empty' : ''}`}
+                          className={`topdown-pocket ${isEmpty ? 'empty' : ''}`}
+                          style={{
+                            left: `${leftPct}%`,
+                            top: `${topPct}%`,
+                          }}
                           onClick={() => onSelectPocket(idx, pocket.pocketIndex)}
                           aria-label={`Tier ${tier.tierNumber}, Pocket ${pocket.pocketIndex + 1}: ${
                             pocket.customName || getPlantById(pocket.plantId)?.name || 'Empty'
