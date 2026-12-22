@@ -24,6 +24,7 @@ export interface PocketSlot {
   plantId: string | null;
   varietyId?: string;
   varietyName?: string;
+  customDays?: string;
   customName?: string;
   customEmoji?: string;
   plantedDate?: string;

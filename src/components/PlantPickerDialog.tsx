@@ -29,6 +29,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
   const [selectedVarietyId, setSelectedVarietyId] = useState<string | undefined>(undefined);
   const [selectedVarietyName, setSelectedVarietyName] = useState<string | undefined>(undefined);
   const [customVarietyInput, setCustomVarietyInput] = useState('');
+  const [customDaysInput, setCustomDaysInput] = useState('');
 
   const [customName, setCustomName] = useState('');
   const [customEmoji, setCustomEmoji] = useState('🌱');
@@ -46,6 +47,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
       setCustomVarietyInput(
         pocket.plantId && !pocket.varietyId && pocket.varietyName ? pocket.varietyName : ''
       );
+      setCustomDaysInput(pocket.customDays || '');
       setCustomName(pocket.customName || '');
       setCustomEmoji(pocket.customEmoji || '🌱');
       setNotes(pocket.notes || '');
@@ -101,6 +103,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
           plantId: null,
           varietyId: undefined,
           varietyName: undefined,
+          customDays: customDaysInput.trim() || undefined,
           customName: trimmed || undefined,
           customEmoji: trimmed ? customEmoji : undefined,
           notes: notes.trim() || undefined,
@@ -118,6 +121,7 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
         plantId: selectedPlantId,
         varietyId: customVarTrimmed ? undefined : selectedVarietyId,
         varietyName: customVarTrimmed || selectedVarietyName,
+        customDays: customVarTrimmed ? customDaysInput.trim() || undefined : undefined,
         customName: undefined,
         customEmoji: undefined,
         notes: notes.trim() || undefined,
@@ -220,14 +224,25 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
           <label htmlFor="custom-plant-name" className="field-label">
             Custom Plant or Seed Variety
           </label>
-          <input
-            id="custom-plant-name"
-            type="text"
-            className="text-input"
-            placeholder="e.g. Cherokee Purple Tomato, Lemon Verbena"
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-          />
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.5rem' }}>
+            <input
+              id="custom-plant-name"
+              type="text"
+              className="text-input"
+              placeholder="e.g. Cherokee Purple Tomato"
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+            />
+            <input
+              id="custom-plant-days"
+              type="text"
+              className="text-input"
+              aria-label="Days to harvest"
+              placeholder="Days (e.g. 75d)"
+              value={customDaysInput}
+              onChange={(e) => setCustomDaysInput(e.target.value)}
+            />
+          </div>
           <span className="field-label" style={{ marginTop: '0.35rem' }}>
             Pick an Icon
           </span>
@@ -387,19 +402,30 @@ export const PlantPickerDialog: React.FC<PlantPickerDialogProps> = ({
             <label htmlFor="custom-variety-input" className="field-label">
               Or enter another {drilledPlant.name} variety:
             </label>
-            <input
-              id="custom-variety-input"
-              type="text"
-              className="text-input"
-              placeholder={`e.g. Custom ${drilledPlant.name} seed packet`}
-              value={customVarietyInput}
-              onChange={(e) => {
-                setCustomVarietyInput(e.target.value);
-                setSelectedPlantId(drilledPlant.id);
-                setSelectedVarietyId(undefined);
-                setSelectedVarietyName(undefined);
-              }}
-            />
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.5rem' }}>
+              <input
+                id="custom-variety-input"
+                type="text"
+                className="text-input"
+                placeholder={`e.g. Custom ${drilledPlant.name}`}
+                value={customVarietyInput}
+                onChange={(e) => {
+                  setCustomVarietyInput(e.target.value);
+                  setSelectedPlantId(drilledPlant.id);
+                  setSelectedVarietyId(undefined);
+                  setSelectedVarietyName(undefined);
+                }}
+              />
+              <input
+                id="custom-variety-days"
+                type="text"
+                className="text-input"
+                aria-label="Days to harvest"
+                placeholder="Days (e.g. 75d)"
+                value={customDaysInput}
+                onChange={(e) => setCustomDaysInput(e.target.value)}
+              />
+            </div>
           </div>
         </div>
       ) : (

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
 import { PocketSlot, Tower, TowerColorPreset } from '../types';
-import { getPlantById, getPocketDisplayName } from '../data/plants';
+import { getPlantById, getPocketDisplayName, getVarietyById } from '../data/plants';
 
 interface LevelCarouselProps {
   tower: Tower;
@@ -165,8 +165,10 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
 
   function renderPocketLabel(pocket: PocketSlot) {
     const plant = getPlantById(pocket.plantId);
+    const variety = getVarietyById(pocket.plantId, pocket.varietyId);
     const name = getPocketDisplayName(pocket);
     const emoji = pocket.customEmoji || plant?.emoji;
+    const days = pocket.customDays || variety?.daysToHarvest || plant?.daysToHarvest;
 
     if (!name) {
       return (
@@ -183,7 +185,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
           {emoji || '🌱'}
         </span>
         <span className="pocket-plant-name">{name}</span>
-        {pocket.notes && <span className="pocket-note-dot">{pocket.notes}</span>}
+        {days && <span className="pocket-note-dot">{days}</span>}
       </>
     );
   }
