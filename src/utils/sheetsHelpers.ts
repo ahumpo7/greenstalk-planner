@@ -109,52 +109,6 @@ export function towersToStyledHtml(towers: Tower[]): string {
   return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
 }
 
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doGet() {
-  return ContentService.createTextOutput('GreenStalk Sync Web App is active!')
-    .setMimeType(ContentService.MimeType.TEXT);
-}
-
-function doPost(e) {
-  if (!e || !e.postData || !e.postData.contents) {
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: false, error: 'Deploy as Web App and sync from GreenStalk Planner (do not Run doPost directly).' })
-    ).setMimeType(ContentService.MimeType.JSON);
-  }
-
-  var data = JSON.parse(e.postData.contents);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName('GreenStalk Plan') || ss.insertSheet('GreenStalk Plan');
-  sheet.clear();
-
-  var rows = data.rows || [];
-  if (rows.length > 0) {
-    sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-    sheet.setFrozenRows(1);
-
-    var header = sheet.getRange(1, 1, 1, rows[0].length);
-    header.setBackground('#2D5A3C').setFontColor('#FFFFFF').setFontWeight('bold');
-
-    if (rows.length > 1) {
-      var body = sheet.getRange(2, 1, rows.length - 1, rows[0].length);
-      body.applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREEN, false, false);
-    }
-    sheet.autoResizeColumns(1, rows[0].length);
-  }
-
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, count: rows.length }))
-    .setMimeType(ContentService.MimeType.JSON);
-}`;
-
-export async function pushTowersToAppsScript(webhookUrl: string, towers: Tower[]): Promise<void> {
-  const rows = buildRows(towers);
-  await fetch(webhookUrl, {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ rows }),
-  });
-}
-
 function parseCsvLine(line: string): string[] {
   const result: string[] = [];
   let cur = '';
