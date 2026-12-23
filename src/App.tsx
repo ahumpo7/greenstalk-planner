@@ -792,7 +792,7 @@ export const App: React.FC = () => {
           <span className="app-footer-links">
             <a href="./privacy.html">Privacy</a>
             <a
-              href="https://github.com/ahumpo7/greenstalk-planner/issues"
+              href="https://github.com/ahumpo7/tiergrow/issues"
               target="_blank"
               rel="noopener noreferrer"
             >
