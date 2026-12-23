@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { App } from './App';
+import { initAnalytics } from './utils/analytics';
 
 if (import.meta.env.PROD) {
   if ('serviceWorker' in navigator) {
@@ -10,14 +11,7 @@ if (import.meta.env.PROD) {
     });
   }
 
-  const cfToken = import.meta.env.VITE_CF_ANALYTICS_TOKEN?.trim();
-  if (cfToken) {
-    const script = document.createElement('script');
-    script.defer = true;
-    script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
-    script.setAttribute('data-cf-beacon', JSON.stringify({ token: cfToken }));
-    document.head.appendChild(script);
-  }
+  initAnalytics(import.meta.env.VITE_UMAMI_WEBSITE_ID);
 }
 
 createRoot(document.getElementById('root')!).render(

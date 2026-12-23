@@ -35,6 +35,7 @@ import {
   towersToStyledHtml,
   towersToTsv,
 } from '../utils/sheetsHelpers';
+import { trackEvent } from '../utils/analytics';
 
 interface GardenToolsDialogProps {
   open: boolean;
@@ -104,6 +105,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   const upcomingHarvests = useMemo(() => getUpcomingHarvests(towers), [towers]);
 
   function handleDownloadIcs() {
+    trackEvent('ics_export');
     const ics = buildGardenIcs(towers, settings);
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -115,6 +117,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   }
 
   function handleExportJson() {
+    trackEvent('json_export');
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
@@ -131,6 +134,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   }
 
   async function handleCopyShareLink() {
+    trackEvent('share_link_copy');
     const hash = encodePlanToHash(towers);
     const url = `${window.location.origin}${window.location.pathname}${hash}`;
     try {
@@ -156,6 +160,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
         setImportError('Invalid backup file: no towers found.');
         return;
       }
+      trackEvent('json_import');
       onImportTowers(importedTowers);
       onClose();
     } catch {
@@ -420,6 +425,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                 style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
                 onClick={async () => {
                   if (!effectiveClientId) return;
+                  trackEvent('sheets_connect');
                   setSyncingNow(true);
                   setSheetStatus(null);
                   try {
@@ -427,6 +433,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     const sheet = await createGreenStalkSpreadsheet(token);
                     await syncTowersToGoogleSheet(token, sheet.spreadsheetId, sheet.sheetId, towers);
                     onSaveGoogleConfig({ accessToken: token, linkedSheet: sheet });
+                    trackEvent('sheets_connect_success');
                     setSheetStatus({ text: 'Connected & synced to your Google Sheet!', tone: 'ok' });
                   } catch (err) {
                     setSheetStatus({
@@ -451,6 +458,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                     onClick={async () => {
                       if (!effectiveClientId) return;
+                      trackEvent('sheets_reconnect');
                       setSyncingNow(true);
                       setSheetStatus(null);
                       try {
@@ -487,6 +495,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     type="button"
                     className="btn"
                     onClick={() => {
+                      trackEvent('sheets_disconnect');
                       onSaveGoogleConfig({ accessToken: null, linkedSheet: null, autoSync: false });
                       setSheetStatus(null);
                     }}
@@ -507,6 +516,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     disabled={syncingNow}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                     onClick={async () => {
+                      trackEvent('sheets_sync');
                       setSyncingNow(true);
                       setSheetStatus(null);
                       try {
@@ -539,6 +549,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     disabled={syncingNow}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                     onClick={async () => {
+                      trackEvent('sheets_pull');
                       setSyncingNow(true);
                       setSheetStatus(null);
                       try {
@@ -593,6 +604,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     type="button"
                     className="btn"
                     onClick={() => {
+                      trackEvent('sheets_disconnect');
                       onSaveGoogleConfig({ accessToken: null, linkedSheet: null, autoSync: false });
                       setSheetStatus(null);
                     }}
@@ -633,6 +645,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                   } else {
                     await navigator.clipboard.writeText(tsv);
                   }
+                  trackEvent('sheets_copy_styled');
                   setCopiedTsv(true);
                   setTimeout(() => setCopiedTsv(false), 2500);
                 } catch {
@@ -649,6 +662,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="btn"
+              onClick={() => trackEvent('sheets_new_tab')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -668,6 +682,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
               className="btn"
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
               onClick={() => {
+                trackEvent('csv_export');
                 const csv = towersToCsv(towers);
                 const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                 const url = URL.createObjectURL(blob);
@@ -710,6 +725,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                       setSheetStatus({ text: 'No tower rows found in CSV.', tone: 'error' });
                       return;
                     }
+                    trackEvent('csv_import');
                     onImportTowers(imported);
                     onClose();
                   } catch (err) {
@@ -748,6 +764,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
                     const text = await res.text();
                     const imported = parseCsvToTowers(text);
                     if (imported.length === 0) throw new Error('No tower rows found.');
+                    trackEvent('csv_url_import');
                     onImportTowers(imported);
                     onClose();
                   } catch {
@@ -968,6 +985,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
             className="btn primary"
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
             onClick={() => {
+              trackEvent('print_map');
               onClose();
               onPrintMap();
             }}

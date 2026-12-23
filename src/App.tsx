@@ -36,6 +36,7 @@ import {
 import { formatRelativeDay, isCareOverdue, isTodayIso } from './utils/gardenHelpers';
 import { deletePhotoFromDb, loadAllPhotosFromDb, savePhotoToDb } from './utils/photoDb';
 import { GoogleSheetsApiError, syncTowersToGoogleSheet } from './utils/googleSheetsApi';
+import { trackEvent } from './utils/analytics';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
 import { TowerModalDialog } from './components/TowerModalDialog';
@@ -385,6 +386,10 @@ export const App: React.FC = () => {
       setTowers((prev) => [...prev, created]);
       setActiveTowerId(created.id);
       setActiveTierIndex(0);
+      trackEvent('tower_create', {
+        template: tpl && tpl.id !== 'blank' ? tpl.id : 'blank',
+        tiers: data.tierCount,
+      });
     } else if (towerModalMode === 'edit') {
       updateActiveTower((tower) => {
         let nextTiers = tower.tiers;
@@ -416,6 +421,7 @@ export const App: React.FC = () => {
     setActiveTowerId(copy.id);
     setActiveTierIndex(0);
     setTowerModalMode(null);
+    trackEvent('tower_duplicate');
   }
 
   function handleDeleteActiveTower() {
@@ -803,6 +809,7 @@ export const App: React.FC = () => {
                 href={import.meta.env.VITE_SUPPORT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackEvent('support_link_click')}
               >
                 Support This Project
               </a>
