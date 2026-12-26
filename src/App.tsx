@@ -473,26 +473,32 @@ export const App: React.FC = () => {
                   className="icon-btn"
                   onClick={() => setToolsOpen(true)}
                   aria-label="Garden tools, harvests, seed list, care settings, and backup"
+                  title="Tools"
                 >
                   <ClipboardList size={17} />
-                  <span>Tools</span>
+                  <span className="header-btn-label">Tools</span>
                 </button>
                 <button
                   type="button"
                   className="icon-btn"
                   onClick={() => setTowerModalMode('edit')}
                   aria-label="Tower settings"
+                  title="Settings"
                 >
                   <Settings size={17} />
-                  <span>Settings</span>
+                  <span className="header-btn-label">Settings</span>
                 </button>
                 <button
                   type="button"
                   className="icon-btn primary"
                   onClick={() => setTowerModalMode('create')}
+                  aria-label="Add tower"
+                  title="Add Tower"
                 >
                   <Plus size={17} />
-                  <span>Add Tower</span>
+                  <span>
+                    Add<span className="header-btn-label-sm"> Tower</span>
+                  </span>
                 </button>
               </div>
             </div>
