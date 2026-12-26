@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCw,
   Settings,
+  Share2,
   Sparkles,
   Sprout,
   Sun,
@@ -600,12 +601,22 @@ export const App: React.FC = () => {
         <main className="app-main">
           <aside className="card tower-overview-card" aria-label="Tower overview and color">
             <div className="tower-meta-header">
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h2 className="tower-name">{activeTower.name}</h2>
                 <p className="tower-subtitle">
                   {TOWER_MODELS[activeTower.model]?.label ?? 'Custom'} · {plantedTotal}/{totalPockets} planted
                 </p>
               </div>
+              <button
+                type="button"
+                className="tower-share-btn"
+                onClick={handleShareActiveTower}
+                aria-label={`Share ${activeTower.name}`}
+                title="Share this tower link"
+              >
+                <Share2 size={14} />
+                <span>Share</span>
+              </button>
             </div>
 
             <Suspense
