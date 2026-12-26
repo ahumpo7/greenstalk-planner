@@ -12,6 +12,7 @@ import {
   Printer,
   RefreshCw,
   RotateCcw,
+  Share2,
   ShoppingBag,
   SlidersHorizontal,
   Trash2,
@@ -21,7 +22,7 @@ import { AppDialog } from './AppDialog';
 import { GardenSettings, SeasonArchive, Tower } from '../types';
 import { buildSeedShoppingList, getUpcomingHarvests } from '../utils/gardenHelpers';
 import { buildGardenIcs } from '../utils/icsExport';
-import { encodePlanToHash } from '../utils/storage';
+import { ShareScope, sharePlanLink } from '../utils/share';
 import {
   DEFAULT_GOOGLE_CLIENT_ID,
   createGreenStalkSpreadsheet,
@@ -40,6 +41,7 @@ import { trackEvent } from '../utils/analytics';
 interface GardenToolsDialogProps {
   open: boolean;
   towers: Tower[];
+  activeTower: Tower;
   seasons: SeasonArchive[];
   seedChecks: Record<string, boolean>;
   settings: GardenSettings;
@@ -70,6 +72,7 @@ type ToolsTab = 'seeds' | 'harvests' | 'sheets' | 'seasons' | 'care' | 'backup';
 export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
   open,
   towers,
+  activeTower,
   seasons,
   seedChecks,
   settings,
@@ -91,7 +94,7 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
 }) => {
   const [tab, setTab] = useState<ToolsTab>('seeds');
   const [seasonName, setSeasonName] = useState('');
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<{ scope: ShareScope; text: string } | null>(null);
   const [copiedTsv, setCopiedTsv] = useState(false);
   const [showOAuthSetup, setShowOAuthSetup] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
@@ -133,19 +136,19 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
     URL.revokeObjectURL(url);
   }
 
-  async function handleCopyShareLink() {
-    trackEvent('share_link_copy');
-    const hash = encodePlanToHash(towers);
-    const url = `${window.location.origin}${window.location.pathname}${hash}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      window.location.hash = hash;
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
+  async function handleShare(scope: ShareScope) {
+    const target = scope === 'tower' ? [activeTower] : towers;
+    const { result, url } = await sharePlanLink(target, scope);
+    if (result === 'cancelled') return;
+    if (result === 'shared') {
+      setShareFeedback({ scope, text: 'Link Shared!' });
+    } else if (result === 'copied') {
+      setShareFeedback({ scope, text: 'Link Copied!' });
+    } else {
+      window.location.hash = new URL(url).hash;
+      setShareFeedback({ scope, text: 'Link in Address Bar' });
     }
+    setTimeout(() => setShareFeedback(null), 2500);
   }
 
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -994,15 +997,42 @@ export const GardenToolsDialog: React.FC<GardenToolsDialogProps> = ({
             <span>Print Pocket Map</span>
           </button>
 
-          <button
-            type="button"
-            className="btn"
-            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
-            onClick={handleCopyShareLink}
-          >
-            {copiedLink ? <Check size={16} /> : <Copy size={16} />}
-            <span>{copiedLink ? 'Shareable Link Copied!' : 'Copy Shareable Plan Link'}</span>
-          </button>
+          <div style={{ display: 'grid', gridTemplateColumns: towers.length > 1 ? '1fr 1fr' : '1fr', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+              onClick={() => handleShare('tower')}
+            >
+              {shareFeedback?.scope === 'tower' ? <Check size={16} /> : <Share2 size={16} />}
+              <span>
+                {shareFeedback?.scope === 'tower'
+                  ? shareFeedback.text
+                  : towers.length > 1
+                  ? 'Share This Tower'
+                  : 'Share Setup Link'}
+              </span>
+            </button>
+
+            {towers.length > 1 && (
+              <button
+                type="button"
+                className="btn"
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                onClick={() => handleShare('all')}
+              >
+                {shareFeedback?.scope === 'all' ? <Check size={16} /> : <Copy size={16} />}
+                <span>
+                  {shareFeedback?.scope === 'all'
+                    ? shareFeedback.text
+                    : `Share All (${towers.length})`}
+                </span>
+              </button>
+            )}
+          </div>
+          <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', margin: '-0.35rem 0 0' }}>
+            Share links are compressed and open with an Add / Replace prompt so viewers never lose their existing plan. Growth photos stay on your device.
+          </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             <button

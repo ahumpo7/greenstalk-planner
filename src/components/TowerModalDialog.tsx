@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Copy } from 'lucide-react';
+import { Copy, Share2 } from 'lucide-react';
 import { AppDialog } from './AppDialog';
 import { TOWER_COLORS, resolveTowerColor } from '../data/towerColors';
 import { TOWER_TEMPLATES } from '../data/templates';
@@ -20,6 +20,7 @@ interface TowerModalDialogProps {
     tierCount: number;
     templateId?: string;
   }) => void;
+  onShare?: () => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
 }
@@ -31,6 +32,7 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
   canDelete,
   onClose,
   onSubmit,
+  onShare,
   onDuplicate,
   onDelete,
 }) => {
@@ -89,6 +91,17 @@ export const TowerModalDialog: React.FC<TowerModalDialogProps> = ({
       onClose={onClose}
       footer={
         <>
+          {mode === 'edit' && onShare && (
+            <button
+              type="button"
+              className="btn"
+              onClick={onShare}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Share2 size={14} />
+              <span>Share</span>
+            </button>
+          )}
           {mode === 'edit' && onDuplicate && (
             <button
               type="button"
