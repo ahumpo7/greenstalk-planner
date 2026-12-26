@@ -1078,6 +1078,10 @@ dialog::backdrop {
   background: radial-gradient(circle at 50% 35%, #2b352d 0%, #1a211b 100%);
 }
 
+:root[data-theme='dark'] .planter-ring-stage {
+  background: linear-gradient(160deg, #252e27 0%, #1a211b 100%);
+}
+
 :root[data-theme='dark'] .topdown-pocket.empty {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.28);
