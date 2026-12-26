@@ -18,9 +18,10 @@ import { getPlantById, getPocketDisplayName } from './data/plants';
 import { TOWER_TEMPLATES, buildTiersFromTemplate } from './data/templates';
 import {
   TOWER_MODELS,
+  cloneTowersWithFreshIds,
   createEmptyTiers,
   createTower,
-  decodePlanFromHash,
+  decodePlanFromHashAsync,
   duplicateTower,
   loadGardenSettings,
   loadSeasons,
@@ -37,6 +38,8 @@ import { formatRelativeDay, isCareOverdue, isTodayIso } from './utils/gardenHelp
 import { deletePhotoFromDb, loadAllPhotosFromDb, savePhotoToDb } from './utils/photoDb';
 import { GoogleSheetsApiError, syncTowersToGoogleSheet } from './utils/googleSheetsApi';
 import { trackEvent } from './utils/analytics';
+import { sharePlanLink } from './utils/share';
+import { AppDialog } from './components/AppDialog';
 import { LevelCarousel } from './components/LevelCarousel';
 import { PlantPickerDialog } from './components/PlantPickerDialog';
 import { TowerModalDialog } from './components/TowerModalDialog';
@@ -53,14 +56,7 @@ const STORAGE_FULL_MSG =
 type QuickPlantBrush = Omit<PocketSlot, 'pocketIndex' | 'photoDataUrl' | 'photoId'>;
 
 export const App: React.FC = () => {
-  const [towers, setTowers] = useState<Tower[]>(() => {
-    const shared = decodePlanFromHash(window.location.hash);
-    if (shared) {
-      window.history.replaceState(null, '', window.location.pathname);
-      return shared;
-    }
-    return loadTowers();
-  });
+  const [towers, setTowers] = useState<Tower[]>(() => loadTowers());
   const [activeTowerId, setActiveTowerId] = useState<string>(() => towers[0]?.id ?? '');
   const [activeTierIndex, setActiveTierIndex] = useState(0);
   const [seasons, setSeasons] = useState<SeasonArchive[]>(() => loadSeasons());
@@ -68,6 +64,8 @@ export const App: React.FC = () => {
   const [settings, setSettings] = useState<GardenSettings>(() => loadGardenSettings());
   const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [pendingSharedTowers, setPendingSharedTowers] = useState<Tower[] | null>(null);
+  const [shareNotice, setShareNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [photoCache, setPhotoCache] = useState<Record<string, string>>({});
 
   const [undoState, setUndoState] = useState<{ label: string; towers: Tower[] } | null>(null);
@@ -111,6 +109,26 @@ export const App: React.FC = () => {
     document.documentElement.dataset.theme = theme;
     saveThemePreference(theme);
   }, [theme]);
+
+  // Detect shared plan links (#plan= or #planz=) and prompt before modifying local towers
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith('#plan=') && !hash.startsWith('#planz=')) return;
+    let cancelled = false;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    (async () => {
+      const shared = await decodePlanFromHashAsync(hash);
+      if (cancelled) return;
+      if (shared) {
+        setPendingSharedTowers(shared);
+      } else {
+        setShareNotice({ text: 'That shared link appears invalid or incomplete.', tone: 'error' });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Load IndexedDB photos and migrate any legacy inline photoDataUrls out of localStorage
   useEffect(() => {
@@ -424,6 +442,21 @@ export const App: React.FC = () => {
     trackEvent('tower_duplicate');
   }
 
+  async function handleShareActiveTower() {
+    const { result, url } = await sharePlanLink([activeTower], 'tower');
+    if (result === 'cancelled') return;
+    if (result === 'shared') {
+      setShareNotice({ text: `Shared link for "${activeTower.name}".`, tone: 'ok' });
+    } else if (result === 'copied') {
+      setShareNotice({ text: `Share link copied for "${activeTower.name}"!`, tone: 'ok' });
+    } else {
+      window.location.hash = new URL(url).hash;
+      setShareNotice({ text: 'Share link placed in your address bar.', tone: 'ok' });
+    }
+    setTowerModalMode(null);
+    globalThis.setTimeout(() => setShareNotice(null), 3500);
+  }
+
   function handleDeleteActiveTower() {
     if (towers.length <= 1) return;
     pushUndo(`Deleted ${activeTower.name}`, towers);
@@ -536,6 +569,28 @@ export const App: React.FC = () => {
               className="btn"
               style={{ minHeight: 30, padding: '0.15rem 0.55rem', fontSize: '0.76rem' }}
               onClick={() => setStorageWarning(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {shareNotice && (
+          <div
+            role={shareNotice.tone === 'error' ? 'alert' : 'status'}
+            className={shareNotice.tone === 'error' ? 'storage-alert' : 'tier-tip-banner is-success'}
+            style={
+              shareNotice.tone === 'ok'
+                ? { maxWidth: 1120, width: 'calc(100% - 2rem)', margin: '0.65rem auto 0', justifyContent: 'space-between' }
+                : undefined
+            }
+          >
+            <span>{shareNotice.text}</span>
+            <button
+              type="button"
+              className="btn"
+              style={{ minHeight: 28, padding: '0.1rem 0.55rem', fontSize: '0.76rem' }}
+              onClick={() => setShareNotice(null)}
             >
               Dismiss
             </button>
@@ -846,6 +901,7 @@ export const App: React.FC = () => {
           canDelete={towers.length > 1}
           onClose={() => setTowerModalMode(null)}
           onSubmit={handleCreateOrEditTower}
+          onShare={handleShareActiveTower}
           onDuplicate={handleDuplicateActiveTower}
           onDelete={handleDeleteActiveTower}
         />
@@ -853,6 +909,7 @@ export const App: React.FC = () => {
         <GardenToolsDialog
           open={toolsOpen}
           towers={towers}
+          activeTower={activeTower}
           seasons={seasons}
           seedChecks={seedChecks}
           settings={settings}
@@ -921,6 +978,102 @@ export const App: React.FC = () => {
             }
           }}
         />
+
+        <AppDialog
+          open={pendingSharedTowers !== null}
+          titleId="shared-plan-dialog-title"
+          title="Import Shared Garden Plan"
+          onClose={() => setPendingSharedTowers(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setPendingSharedTowers(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => {
+                  if (!pendingSharedTowers) return;
+                  const fresh = cloneTowersWithFreshIds(pendingSharedTowers);
+                  pushUndo('Replaced plan with shared link', towers);
+                  setTowers(fresh);
+                  setActiveTowerId(fresh[0]?.id ?? '');
+                  setActiveTierIndex(0);
+                  setPendingSharedTowers(null);
+                  trackEvent('share_link_import', { mode: 'replace', count: fresh.length });
+                }}
+              >
+                Replace My Plan
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  if (!pendingSharedTowers) return;
+                  const fresh = cloneTowersWithFreshIds(pendingSharedTowers);
+                  pushUndo(`Added ${fresh.length} shared ${fresh.length === 1 ? 'tower' : 'towers'}`, towers);
+                  setTowers((prev) => [...prev, ...fresh]);
+                  setActiveTowerId(fresh[0]?.id ?? '');
+                  setActiveTierIndex(0);
+                  setPendingSharedTowers(null);
+                  trackEvent('share_link_import', { mode: 'append', count: fresh.length });
+                }}
+              >
+                Add to My Towers
+              </button>
+            </>
+          }
+        >
+          {pendingSharedTowers && (() => {
+            const totalTiers = pendingSharedTowers.reduce((sum, t) => sum + t.tiers.length, 0);
+            const totalPlanted = pendingSharedTowers.reduce(
+              (sum, t) =>
+                sum +
+                t.tiers.reduce(
+                  (ts, tier) => ts + tier.pockets.filter((p) => p.plantId !== null || p.customName).length,
+                  0
+                ),
+              0
+            );
+            return (
+              <div className="field-group" style={{ gap: '0.7rem' }}>
+                <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                  Someone shared{' '}
+                  <strong>
+                    {pendingSharedTowers.length}{' '}
+                    {pendingSharedTowers.length === 1 ? 'tower' : 'towers'}
+                  </strong>{' '}
+                  ({totalTiers} tiers · {totalPlanted} planted pockets). Choose how to open it:
+                </p>
+                <div className="variety-list">
+                  {pendingSharedTowers.map((t, i) => {
+                    const c = resolveTowerColor(t.colorId, t.customColor);
+                    const planted = t.tiers.reduce(
+                      (ts, tier) => ts + tier.pockets.filter((p) => p.plantId !== null || p.customName).length,
+                      0
+                    );
+                    return (
+                      <div key={`${t.id}-${i}`} className="variety-row-btn" style={{ cursor: 'default' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                          <span className="tower-dot" style={{ background: c.hex }} aria-hidden="true" />
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{t.name}</div>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                              {t.tiers.length} tiers · {planted}/{t.tiers.length * 6} planted
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  Your existing towers stay safe if you choose <strong>Add to My Towers</strong>.
+                </p>
+              </div>
+            );
+          })()}
+        </AppDialog>
       </div>
 
       {undoState && (

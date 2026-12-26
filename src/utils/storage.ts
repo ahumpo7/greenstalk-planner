@@ -156,31 +156,108 @@ export function saveSeedChecklist(checks: Record<string, boolean>): boolean {
   }
 }
 
-export function encodePlanToHash(towers: Tower[]): string {
-  // Strip large photoDataUrls so the shareable URL stays compact
-  const compact = towers.map((t) => ({
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  // Support both standard base64 (+, /, =) and URL-safe base64url (-, _)
+  const normalized = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function stripPhotosForShare(towers: Tower[]): Tower[] {
+  // Omit local-only photoDataUrl and IndexedDB photoId references so links stay small and clean
+  return towers.map((t) => ({
     ...t,
     tiers: t.tiers.map((tier) => ({
       ...tier,
-      pockets: tier.pockets.map(({ photoDataUrl: _omit, ...rest }) => rest),
+      pockets: tier.pockets.map(({ photoDataUrl: _omitUrl, photoId: _omitId, ...rest }) => rest),
     })),
   }));
-  const json = JSON.stringify(compact);
+}
+
+function isValidSharedTowers(parsed: unknown): parsed is Tower[] {
+  return (
+    Array.isArray(parsed) &&
+    parsed.length > 0 &&
+    parsed.every(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        typeof (item as Tower).name === 'string' &&
+        Array.isArray((item as Tower).tiers)
+    )
+  );
+}
+
+export function cloneTowersWithFreshIds(towers: Tower[]): Tower[] {
+  const stamp = Date.now();
+  return towers.map((t, i) => ({
+    ...t,
+    id: `tower-${stamp}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+    tiers: t.tiers.map((tier) => ({
+      ...tier,
+      pockets: tier.pockets.map(({ photoDataUrl: _omitUrl, photoId: _omitId, ...rest }) => rest),
+    })),
+  }));
+}
+
+export function encodePlanToHash(towers: Tower[]): string {
+  const json = JSON.stringify(stripPhotosForShare(towers));
   const bytes = new TextEncoder().encode(json);
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return `#plan=${btoa(binary)}`;
+  return `#plan=${toBase64Url(bytes)}`;
+}
+
+export async function encodePlanToShareHash(towers: Tower[]): Promise<string> {
+  const json = JSON.stringify(stripPhotosForShare(towers));
+  const bytes = new TextEncoder().encode(json);
+  if (typeof CompressionStream !== 'undefined') {
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+      const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+      const compact = `#planz=${toBase64Url(compressed)}`;
+      const plain = `#plan=${toBase64Url(bytes)}`;
+      return compact.length < plain.length ? compact : plain;
+    } catch {
+      // Fall back to uncompressed URL-safe hash below
+    }
+  }
+  return `#plan=${toBase64Url(bytes)}`;
 }
 
 export function decodePlanFromHash(hash: string): Tower[] | null {
   try {
     if (!hash.startsWith('#plan=')) return null;
-    const b64 = hash.slice('#plan='.length);
-    const binary = atob(b64);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const bytes = base64ToBytes(hash.slice('#plan='.length));
     const json = new TextDecoder().decode(bytes);
     const parsed = JSON.parse(json);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    return isValidSharedTowers(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function decodePlanFromHashAsync(hash: string): Promise<Tower[] | null> {
+  if (hash.startsWith('#plan=')) return decodePlanFromHash(hash);
+  if (!hash.startsWith('#planz=')) return null;
+  if (typeof DecompressionStream === 'undefined') return null;
+  try {
+    const compressed = base64ToBytes(hash.slice('#planz='.length));
+    const copy = new Uint8Array(compressed.byteLength);
+    copy.set(compressed);
+    const stream = new Blob([copy]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const json = await new Response(stream).text();
+    const parsed = JSON.parse(json);
+    return isValidSharedTowers(parsed) ? parsed : null;
   } catch {
     return null;
   }
