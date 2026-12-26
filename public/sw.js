@@ -1,5 +1,5 @@
 const CACHE_NAME = 'tiergrow-__BUILD_ID__';
-const APP_SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
+const APP_SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
