@@ -213,7 +213,7 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
     if (!name) {
       return (
         <>
-          <Plus size={20} style={{ color: 'var(--text-muted)', marginTop: '0.4rem' }} />
+          <Plus className="pocket-empty-icon" aria-hidden="true" />
           <span className="pocket-empty-label">Tap to plant</span>
         </>
       );
@@ -284,18 +284,11 @@ export const LevelCarousel: React.FC<LevelCarouselProps> = ({
                   aria-label={`Go to Tier ${tier.tierNumber}${tier.label ? ` — ${tier.label}` : ''} (${tierColor.name})`}
                   title={tier.label ? `Tier ${tier.tierNumber}: ${tier.label}` : `Tier ${tier.tierNumber}`}
                   onClick={() => scrollToSlide(idx)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
                   <span
+                    className="tier-pill-dot"
                     aria-hidden="true"
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      backgroundColor: tierColor.hex,
-                      border: '1px solid rgba(255,255,255,0.65)',
-                      flexShrink: 0,
-                    }}
+                    style={{ backgroundColor: tierColor.hex }}
                   />
                   <span>T{tier.tierNumber}</span>
                 </button>
